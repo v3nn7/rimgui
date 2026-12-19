@@ -11,6 +11,8 @@
 //! writable.
 #![allow(clippy::missing_safety_doc)]
 
+pub mod extended;
+
 use core::ffi::{CStr, c_char};
 use core::ptr;
 

@@ -2139,6 +2139,10 @@ impl FileDialogState {
                     if let Err(msg) = validate_entry_name(&target_name) {
                         return Err(msg.to_owned());
                     }
+                    let raw_full = join_path(&self.current_path, &target_name);
+                    if self.entries.iter().any(|e| e.path == raw_full && e.is_dir_like()) {
+                        return Err("Cannot overwrite a folder".to_owned());
+                    }
                     if self.config.auto_append_extension && file_extension(&target_name).is_empty() {
                         if let Some(ext) = self
                             .active_filter()

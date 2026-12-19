@@ -6,12 +6,18 @@ members = [
     "crates/rimgui-ttf",
     "crates/rimgui-winit",
     "crates/rimgui-wgpu",
+    "crates/rimgui-glow",
+    "crates/rimgui-webgl",
     "examples/demo",
     "examples/wasm-demo",
+    "examples/hello-world",
+    "examples/custom-font",
+    "examples/tables-demo",
+    "examples/docking-demo",
 ]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 license = "MPL-2.0"
 authors = ["v3nn7"]

@@ -3830,9 +3830,14 @@ mod tests {
         c |= b;
         assert_eq!(c, a | b);
         c &= b;
-        assert_eq!(c, a & b);
+        assert_eq!(c, b);
         c ^= b;
-        assert_eq!(c, (a & b) ^ b);
+        assert_eq!(c, ColumnBitmask256::EMPTY);
+        let mut d = a;
+        d &= b;
+        assert_eq!(d, a & b);
+        d ^= b;
+        assert_eq!(d, (a & b) ^ b);
         assert_eq!(!ColumnBitmask256::EMPTY, ColumnBitmask256::ALL);
     }
 

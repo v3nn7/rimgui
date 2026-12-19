@@ -918,13 +918,11 @@ impl PlatformImeManager {
         self.suppress_redundant = suppress;
     }
 
-    /// Clears per-frame request flags (`want_visible`, `want_text_input`) at the
-    /// start of a new frame while preserving `prev` for diffing.
+    /// Clears per-frame staged IME state back to [`PlatformImeData::hidden`] at
+    /// the start of a new frame while preserving `prev` for diffing.
     #[inline]
     pub fn begin_frame(&mut self) {
-        self.current.want_visible = false;
-        self.current.want_text_input = false;
-        self.current.has_selection_rect = false;
+        self.current = PlatformImeData::hidden();
     }
 
     /// Updates the current frame's requested IME descriptor.

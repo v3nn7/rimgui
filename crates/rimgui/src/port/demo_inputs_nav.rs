@@ -2661,12 +2661,15 @@ mod tests {
 
         // Frame 4: open default-focus modal and render it cleanly.
         ctx.add_key_event(Key::Tab, false);
+        let mut popup_open_in_window = false;
         run_frame(&mut ctx, &mut state, |ctx, st| {
             ctx.open_popup("FocusDefaultModal");
             st.focus_modal_open = true;
             show_tabbing_focus_demo(ctx, st);
+            popup_open_in_window = ctx.is_popup_open("FocusDefaultModal");
         });
-        assert!(ctx.is_popup_open("FocusDefaultModal"));
+        assert!(popup_open_in_window);
+        assert!(state.focus_modal_open);
     }
 
     #[test]

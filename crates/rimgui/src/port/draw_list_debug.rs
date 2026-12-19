@@ -2220,6 +2220,15 @@ fn edge_fn(ax: f32, ay: f32, bx: f32, by: f32, px: f32, py: f32) -> f32 {
     (bx - ax) * (py - ay) - (by - ay) * (px - ax)
 }
 
+/// Top-left edge rule in screen space (`+X` right, `+Y` down) for CW-wound
+/// triangles so shared edges between adjacent triangles are counted once.
+#[inline]
+fn is_top_left_edge(ax: f32, ay: f32, bx: f32, by: f32) -> bool {
+    let dx = bx - ax;
+    let dy = by - ay;
+    dy < 0.0 || (dy == 0.0 && dx > 0.0)
+}
+
 fn compute_overdraw_in_buffers(
     vertices: &[Vertex],
     indices: &[u32],
@@ -2340,6 +2349,9 @@ fn compute_overdraw_in_buffers(
             } else {
                 (v0.pos, v2.pos, v1.pos)
             };
+            let e0_tl = is_top_left_edge(p0[0], p0[1], p1[0], p1[1]);
+            let e1_tl = is_top_left_edge(p1[0], p1[1], p2[0], p2[1]);
+            let e2_tl = is_top_left_edge(p2[0], p2[1], p0[0], p0[1]);
 
             for row in min_row..=max_row {
                 let py = viewport.min.y + (row as f32 + 0.5) * cell_height;
@@ -2355,7 +2367,10 @@ fn compute_overdraw_in_buffers(
                     let e0 = edge_fn(p0[0], p0[1], p1[0], p1[1], px, py);
                     let e1 = edge_fn(p1[0], p1[1], p2[0], p2[1], px, py);
                     let e2 = edge_fn(p2[0], p2[1], p0[0], p0[1], px, py);
-                    if e0 >= -1e-6 && e1 >= -1e-6 && e2 >= -1e-6 {
+                    let inside0 = e0 > 0.0 || (e0 >= -1e-6 && e0_tl);
+                    let inside1 = e1 > 0.0 || (e1 >= -1e-6 && e1_tl);
+                    let inside2 = e2 > 0.0 || (e2 >= -1e-6 && e2_tl);
+                    if inside0 && inside1 && inside2 {
                         cells[row_off + col] = cells[row_off + col].saturating_add(1);
                     }
                 }
@@ -3194,9 +3209,22 @@ mod tests {
         assert_eq!(degen[2].reason, DegenerateReason::NearZeroArea);
         assert_eq!(degen[3].reason, DegenerateReason::NonFiniteVertex);
 
-        // DrawData entry point returns identical findings.
+        // DrawData entry point returns identical findings (compare NaN bit patterns explicitly).
         let degen_data = find_degenerate_triangles_in_data(&dl.to_draw_data([100.0, 100.0]), 0.01);
-        assert_eq!(degen, degen_data);
+        assert_eq!(degen.len(), degen_data.len());
+        for (a, b) in degen.iter().zip(degen_data.iter()) {
+            assert_eq!(a.cmd_index, b.cmd_index);
+            assert_eq!(a.triangle_index, b.triangle_index);
+            assert_eq!(a.idx_offset, b.idx_offset);
+            assert_eq!(a.raw_indices, b.raw_indices);
+            assert_eq!(a.resolved_indices, b.resolved_indices);
+            assert_eq!(a.area.to_bits(), b.area.to_bits());
+            assert_eq!(
+                a.signed_double_area.to_bits(),
+                b.signed_double_area.to_bits()
+            );
+            assert_eq!(a.reason, b.reason);
+        }
     }
 
     #[test]

@@ -11,5 +11,5 @@ keywords = ["imgui", "gui", "winit", "input", "windowing"]
 categories = ["gui", "game-development"]
 
 [dependencies]
-rimgui = { version = "0.1.1", path = "../rimgui" }
+rimgui = { version = "0.2.0", path = "../rimgui" }
 winit = "0.30"

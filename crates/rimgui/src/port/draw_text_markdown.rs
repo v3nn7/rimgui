@@ -37,8 +37,6 @@
 //! - Backslash ASCII punctuation escapes (`\*`, `\_`, `` \` ``, `\[`, `\\`)
 //! - UTF-8-safe word wrapping preserving non-breaking spaces (`\u{00A0}`)
 
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
-
 use crate::context::Context;
 use crate::define_flags;
 use crate::draw::{DrawList, FontAtlas};
@@ -1359,7 +1357,7 @@ impl<'a> InlineSpanIter<'a> {
     }
 
     #[inline]
-    fn try_close_top_delim(&mut self, bytes: &[u8], limit: usize) -> bool {
+    fn can_close_top_delim(&self, bytes: &[u8], limit: usize) -> bool {
         if self.delim_len == 0 {
             return false;
         }
@@ -1375,91 +1373,127 @@ impl<'a> InlineSpanIter<'a> {
         if b == b'_' && !can_close_underscore(self.src, self.pos, self.pos + need, limit) {
             return false;
         }
+        true
+    }
+
+    #[inline]
+    fn try_close_top_delim(&mut self, bytes: &[u8], limit: usize) -> bool {
+        if !self.can_close_top_delim(bytes, limit) {
+            return false;
+        }
+        let need = self.delim_stack[self.delim_len - 1].marker_len();
         self.pos += need;
         self.delim_len -= 1;
         self.recompute_style();
         true
     }
 
-    fn try_open_delim(&mut self, bytes: &[u8], limit: usize) -> bool {
+    fn peek_open_delim(&self, bytes: &[u8], limit: usize) -> Option<(DelimKind, usize)> {
         if self.delim_len >= MAX_INLINE_DELIMS {
-            return false;
+            return None;
         }
         let b = bytes[self.pos];
         if !matches!(b, b'*' | b'_' | b'~') {
-            return false;
+            return None;
         }
         let run = count_byte_run(bytes, self.pos, limit, b);
 
-        // Try longest valid delimiter match first (3 -> 2 -> 1 for * / _; 2 for ~).
+        // Match the delimiter run length exactly so an unclosed multi-char run
+        // (e.g. `**`) never pairs with another byte inside the same run.
         if b == b'~' {
             if run >= 2
                 && !self.style.is_strikethrough()
-                && find_closing_delim(self.src, self.pos + 2, limit, b'~', 2, self.allow_escapes)
+                && find_closing_delim(self.src, self.pos + run, limit, b'~', 2, self.allow_escapes)
                     .is_some()
             {
-                self.delim_stack[self.delim_len] = DelimKind::Tilde2;
-                self.delim_len += 1;
-                self.pos += 2;
-                self.recompute_style();
-                return true;
+                return Some((DelimKind::Tilde2, 2));
             }
-            return false;
+            return None;
         }
 
         let is_under = b == b'_';
-        let can_try_3 = run >= 3 && !self.style.is_bold() && !self.style.is_italic();
-        if can_try_3
+        if run >= 3
+            && !self.style.is_bold()
+            && !self.style.is_italic()
             && (!is_under || can_open_underscore(self.src, self.pos, self.pos + 3, limit))
-            && find_closing_delim(self.src, self.pos + 3, limit, b, 3, self.allow_escapes)
-                .is_some()
+            && find_closing_delim(self.src, self.pos + 3, limit, b, 3, self.allow_escapes).is_some()
         {
-            self.delim_stack[self.delim_len] = if is_under {
+            let kind = if is_under {
                 DelimKind::Under3
             } else {
                 DelimKind::Star3
             };
-            self.delim_len += 1;
-            self.pos += 3;
-            self.recompute_style();
-            return true;
+            return Some((kind, 3));
         }
 
-        if run >= 2
+        if run == 2
             && !self.style.is_bold()
             && (!is_under || can_open_underscore(self.src, self.pos, self.pos + 2, limit))
-            && find_closing_delim(self.src, self.pos + 2, limit, b, 2, self.allow_escapes)
-                .is_some()
+            && find_closing_delim(self.src, self.pos + 2, limit, b, 2, self.allow_escapes).is_some()
         {
-            self.delim_stack[self.delim_len] = if is_under {
+            let kind = if is_under {
                 DelimKind::Under2
             } else {
                 DelimKind::Star2
             };
-            self.delim_len += 1;
-            self.pos += 2;
-            self.recompute_style();
-            return true;
+            return Some((kind, 2));
         }
 
-        if run >= 1
+        if run == 1
             && !self.style.is_italic()
             && (!is_under || can_open_underscore(self.src, self.pos, self.pos + 1, limit))
-            && find_closing_delim(self.src, self.pos + 1, limit, b, 1, self.allow_escapes)
-                .is_some()
+            && find_closing_delim(self.src, self.pos + 1, limit, b, 1, self.allow_escapes).is_some()
         {
-            self.delim_stack[self.delim_len] = if is_under {
+            let kind = if is_under {
                 DelimKind::Under1
             } else {
                 DelimKind::Star1
             };
-            self.delim_len += 1;
-            self.pos += 1;
-            self.recompute_style();
-            return true;
+            return Some((kind, 1));
         }
 
-        false
+        None
+    }
+
+    fn try_open_delim(&mut self, bytes: &[u8], limit: usize) -> bool {
+        let Some((kind, advance)) = self.peek_open_delim(bytes, limit) else {
+            return false;
+        };
+        self.delim_stack[self.delim_len] = kind;
+        self.delim_len += 1;
+        self.pos += advance;
+        self.recompute_style();
+        true
+    }
+
+    /// Returns `true` if `self.pos` begins an active inline construct (closing
+    /// delimiter, valid escape, matched code span, link, autolink, or opening
+    /// delimiter). Used to keep literal punctuation (e.g. intraword `_` or
+    /// unclosed `*`/`**`/`~~`) coalesced inside a single plain text span.
+    fn starts_active_token(&self, bytes: &[u8], limit: usize) -> bool {
+        if self.can_close_top_delim(bytes, limit) {
+            return true;
+        }
+        let b = bytes[self.pos];
+        match b {
+            b'\\' => {
+                self.allow_escapes
+                    && self.pos + 1 < limit
+                    && is_ascii_md_escapable(bytes[self.pos + 1])
+            }
+            b'`' => {
+                let tick_len = count_byte_run(bytes, self.pos, limit, b'`');
+                find_closing_backticks(bytes, self.pos + tick_len, limit, tick_len).is_some()
+            }
+            b'[' => !self.in_link && parse_inline_link(self.src, self.pos, self.allow_escapes).is_some(),
+            b'<' => {
+                !self.in_link
+                    && self.allow_autolinks
+                    && parse_autolink(self.src, self.pos, limit).is_some()
+            }
+            b'*' | b'_' | b'~' => self.peek_open_delim(bytes, limit).is_some(),
+            _ => false,
+        }
     }
 }
 
@@ -1551,15 +1585,25 @@ impl<'a> Iterator for InlineSpanIter<'a> {
                 continue;
             }
 
-            // 7. Plain text run up to the next special character.
+            // 7. Plain text run up to the next active inline construct.
             let start = self.pos;
-            self.pos = advance_one_byte_or_char(self.src, self.pos, limit);
+            if matches!(b, b'*' | b'_' | b'~' | b'`') {
+                self.pos += count_byte_run(bytes, self.pos, limit, b);
+            } else {
+                self.pos = advance_one_byte_or_char(self.src, self.pos, limit);
+            }
             while self.pos < limit {
                 let nb = bytes[self.pos];
                 if is_inline_special_byte(nb, self.allow_escapes, self.allow_autolinks) {
-                    break;
+                    if self.starts_active_token(bytes, limit) {
+                        break;
+                    }
+                    if matches!(nb, b'*' | b'_' | b'~' | b'`') {
+                        self.pos += count_byte_run(bytes, self.pos, limit, nb);
+                        continue;
+                    }
                 }
-                self.pos += 1;
+                self.pos = advance_one_byte_or_char(self.src, self.pos, limit);
             }
             if self.pos > start {
                 return Some(self.make_span(&self.src[start..self.pos], MdSpanStyle::NONE));

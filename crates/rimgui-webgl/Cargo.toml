@@ -1,0 +1,13 @@
+[package]
+name = "rimgui-webgl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Pure WebGL2 draw-command encoding helpers and GLSL ES 3.00 shaders for RimGui."
+keywords = ["imgui", "gui", "webgl", "webgl2", "wasm"]
+categories = ["gui", "rendering::engine", "wasm"]
+
+[dependencies]
+rimgui = { path = "../rimgui" }
