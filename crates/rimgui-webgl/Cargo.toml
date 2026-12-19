@@ -5,9 +5,10 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+readme = "../../README.md"
 description = "Pure WebGL2 draw-command encoding helpers and GLSL ES 3.00 shaders for RimGui."
 keywords = ["imgui", "gui", "webgl", "webgl2", "wasm"]
 categories = ["gui", "rendering::engine", "wasm"]
 
 [dependencies]
-rimgui = { path = "../rimgui" }
+rimgui = { version = "0.2.0", path = "../rimgui" }
