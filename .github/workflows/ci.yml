@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Build & Core Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check core & C bindings
+        run: cargo check -p rimgui -p rimgui-c -p rimgui-ttf
+
+      - name: Run core integration tests
+        run: >
+          cargo test -p rimgui
+          --test spdx_headers
+          --test zero_alloc
+          --test scroll_repro
+          --test visual_snapshot

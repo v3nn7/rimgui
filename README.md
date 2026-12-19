@@ -1,34 +1,138 @@
+<div align="center">
+
 # RimGui
 
-A faithful 1:1 port of **Dear ImGui** in **Rust Edition 2024**.
+**A faithful 1:1 port of [Dear ImGui](https://github.com/ocornut/imgui) in pure Rust (Edition 2024).**
 
-- **Zero global mutable state** (`static mut GImGui`): all state lives inside `Context`.
-- **Zero `Rc<RefCell<...>>` or raw pointers in core**: windows and tables live in flat `Vec` arenas referenced by `WindowIdx(usize)` and `Id(u32)`.
-- **Zero heap allocations per frame after warmup**: proven with a counting `#[global_allocator]` integration test covering `show_demo_window` and `show_metrics_window`.
-- **Zero external dependencies in core (`rimgui`)** and pure safe Rust.
-- **Built-in 5×7 ASCII bitmap font atlas** (single-texture white-pixel packing) ready for immediate rendering and drop-in replacement by a pure-Rust TTF rasterizer.
+Zero core dependencies · Zero global mutable state · Zero per-frame heap allocations after warmup
 
-## Workspace Layout
+[![Crates.io](https://img.shields.io/crates/v/rimgui?style=flat-square&color=38bdf8)](https://crates.io/crates/rimgui)
+[![Docs.rs](https://img.shields.io/docsrs/rimgui?style=flat-square&color=0ea5e9)](https://docs.rs/rimgui)
+[![Rust](https://img.shields.io/badge/rust-Edition%202024-orange?style=flat-square&logo=rust)](https://www.rust-lang.org/)
+[![wgpu](https://img.shields.io/badge/wgpu-30-6366f1?style=flat-square)](https://crates.io/crates/wgpu)
+[![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-22c55e?style=flat-square)](LICENSE)
 
-| Crate | Description |
+[Documentation](https://docs.rs/rimgui) · [Crates.io](https://crates.io/crates/rimgui) · [Website](https://v3nn7.github.io/rimgui/) · [3D Editor Demo](#3d-editor-demo) · [Quick Start](#quick-start)
+
+</div>
+
+---
+
+## Why RimGui?
+
+RimGui reproduces Dear ImGui's architecture, layout math, input routing, and edge cases faithfully in safe Rust — before exploring more idiomatic Rust APIs and optimizations in later versions.
+
+| Design Principle | Implementation |
 | --- | --- |
-| [`crates/rimgui`](crates/rimgui) | Core library: math/types, `DrawList`/`DrawListSplitter`, `Context`, `widgets`, `tables`, `tabs_menus`, `builtin_font`, `demo`, `metrics` |
-| [`crates/rimgui-c`](crates/rimgui-c) | C-ABI bindings (`rlib`/`cdylib`/`staticlib`), `build.rs`, and verified `include/rimgui.h` |
-| [`crates/rimgui-ttf`](crates/rimgui-ttf) | Optional `ab_glyph` TTF atlas rasterizer (ASCII + Polish diacritics, white-pixel packing) |
-| [`crates/rimgui-winit`](crates/rimgui-winit) | `winit 0.30` platform integration (mouse, wheel, keyboard, UTF-8 text, DPI scaling, cursors, `Clipboard` sync) |
-| [`crates/rimgui-wgpu`](crates/rimgui-wgpu) | `wgpu 24` rendering backend (WGSL shader, sRGB conversion, nearest/linear RGBA8 textures, dynamic GPU buffers, clamped scissor rects, base-vertex indexed draws) |
-| [`examples/demo`](examples/demo) | Minimal windowed demo running `show_demo_window` and `show_metrics_window` |
+| **Zero core dependencies** | `rimgui` has no GPU, OS, or windowing dependencies. It outputs flat backend-agnostic `DrawData` (`&[Vertex]`, `&[u32]`, `&[DrawCmd]`). |
+| **No `static mut GImGui`** | All state lives inside `Context`. Window, table, and viewport relations use copyable `WindowIdx(usize)` and `Id(u32)` handles into flat `Vec` arenas. |
+| **No `Rc<RefCell<_>>` or raw pointers** | Core avoids reference cycles and borrow-checker gymnastics entirely by resolving handles through arena indices. |
+| **Zero allocations per frame** | Draw buffers (`Vec<Vertex>`, `Vec<u32>`, `Vec<DrawCmd>`) are cleared with `.clear()` retaining capacity — proven by `tests/zero_alloc.rs` using a counting `#[global_allocator]`. |
+| **Dear ImGui ID semantics** | Zero-allocation byte-slice `##` / `###` hashing without `CString`. |
+| **Built-in font fallback** | Embedded 5×7 ASCII bitmap font atlas with white-pixel packing, plus optional `rimgui-ttf` for crisp multi-size TrueType atlases. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    App["Your App / Game"] --> Ctx["rimgui::Context<br/>(zero deps, zero alloc)"]
+    Winit["rimgui-winit<br/>(input, DPI, INI, viewports)"] --> Ctx
+    Ttf["rimgui-ttf<br/>(multi-size TTF atlas)"] --> Ctx
+    Ctx --> DD["DrawData<br/>Vertex / u32 / DrawCmd"]
+    DD --> Wgpu["rimgui-wgpu<br/>(wgpu 30 + offscreen 3D)"]
+    Ctx -.-> C["rimgui-c<br/>(C ABI + rimgui.h)"]
+```
+
+## Workspace Crates
+
+All crates are published at **`0.1.1`** on crates.io:
+
+| Crate | Version | Description |
+| --- | --- | --- |
+| [`rimgui`](crates/rimgui) | [![crates.io](https://img.shields.io/crates/v/rimgui?style=flat-square)](https://crates.io/crates/rimgui) | Core library: math/types, `DrawList`/`DrawListSplitter`, `Context`, widgets, tables, tabs/menus, docking helpers, animation utilities, `demo`, `metrics` |
+| [`rimgui-wgpu`](crates/rimgui-wgpu) | [![crates.io](https://img.shields.io/crates/v/rimgui-wgpu?style=flat-square)](https://crates.io/crates/rimgui-wgpu) | `wgpu 30` renderer (WGSL shader, sRGB, nearest/linear textures, clamped scissor rects), offscreen 3D viewport, multi-window surface helper |
+| [`rimgui-winit`](crates/rimgui-winit) | [![crates.io](https://img.shields.io/crates/v/rimgui-winit?style=flat-square)](https://crates.io/crates/rimgui-winit) | `winit 0.30` platform integration, DPI scaler, atomic INI persistence, multi-viewport event bridge |
+| [`rimgui-ttf`](crates/rimgui-ttf) | [![crates.io](https://img.shields.io/crates/v/rimgui-ttf?style=flat-square)](https://crates.io/crates/rimgui-ttf) | `ab_glyph` TTF rasterizer with Polish diacritics and multi-size shared atlas packing |
+| [`rimgui-c`](crates/rimgui-c) | [![crates.io](https://img.shields.io/crates/v/rimgui-c?style=flat-square)](https://crates.io/crates/rimgui-c) | C ABI bindings (`rlib` / `cdylib` / `staticlib`), `build.rs`, and `include/rimgui.h` |
+| [`examples/demo`](examples/demo) | — | Full 3D editor demo showcasing docking, RTT viewport, gizmo, multi-viewport, DnD, INI, icons, fonts, and animations |
+
+## Quick Start
+
+Add `rimgui` to your `Cargo.toml`:
+
+```toml
+[dependencies]
+rimgui = "0.1.1"
+# Optional backends:
+# rimgui-wgpu = "0.1.1"
+# rimgui-winit = "0.1.1"
+# rimgui-ttf = "0.1.1"
+```
+
+Minimal headless frame loop:
+
+```rust
+use rimgui::{Context, Vec2, build_builtin_font_atlas, show_demo_window, DemoWindowState};
+
+let mut ctx = Context::new();
+ctx.io.display_size = Vec2::new(1280.0, 720.0);
+let _font_atlas = build_builtin_font_atlas(&mut ctx.fonts, 1);
+
+let mut open = true;
+let mut demo_state = DemoWindowState::new();
+
+ctx.new_frame();
+show_demo_window(&mut ctx, &mut open, &mut demo_state);
+let draw_data = ctx.render();
+
+// Upload/draw draw_data.vertices, draw_data.indices, draw_data.commands with your renderer
+println!("{} draw commands", draw_data.commands.len());
+```
+
+## 3D Editor Demo
+
+Run the included interactive 3D editor demo (`wgpu 30` + `winit 0.30`):
+
+```powershell
+cargo run -p rimgui-demo
+```
+
+It demonstrates:
+- **Docking** — rounded pane cards, draggable splitters, drag-title-bar-to-swap with preview badges, and layout presets
+- **Render-to-texture 3D Viewport** — lit rotating cube over a ground grid with orbit camera, zoom, and an interactive 3-axis translate gizmo
+- **Multi-Viewport** — detach/reattach Inspector into a real secondary OS window
+- **Drag & Drop** — drag assets into Viewport/Inspector and reparent scene entities
+- **INI Persistence** — atomic layout save/load (`rimgui.ini`)
+- **Procedural Icon Atlas** — SDF-generated toolbar & asset browser icons
+- **DPI Scaling & Multi-Size Fonts** — shared TTF atlas with Polish diacritics (`13px`, `16px`, `22px`)
+- **Animations & Themes** — smooth float/theme transitions and toast notifications
 
 ## Commands
 
 ```powershell
-# Check & test core + backends
+# Check the entire workspace
 cargo check --workspace
-cargo test --workspace
 
-# Run the windowed demo (wgpu + winit)
+# Run core verification tests (zero-alloc, SPDX headers, scrolling, snapshots)
+cargo test -p rimgui --test zero_alloc --test spdx_headers --test scroll_repro --test visual_snapshot
+
+# Run wgpu backend unit + GPU offscreen tests
+cargo test -p rimgui-wgpu
+
+# Launch the 3D Editor Demo
 cargo run -p rimgui-demo
 ```
+
+## Roadmap
+
+- [x] Core `Context`, `DrawList`, layout engine, widgets, tables, tabs/menus
+- [x] Zero-allocation per-frame verification & SPDX header enforcement
+- [x] `wgpu 30`, `winit 0.30`, `ab_glyph` TTF, and C ABI crates on crates.io
+- [x] 3D Editor Demo with docking, RTT viewport, gizmo, and multi-viewport
+- [ ] Clean up remaining unit test assertions in newly ported modules
+- [ ] Reduce unused-import warnings across `crates/rimgui/src/port/`
+- [ ] Upgrade to `wgpu 31` once `gpu-allocator` updates its `windows` dependency
+- [ ] Explore optional ergonomic Rust API layer on top of the 1:1 core
 
 ## Licensing
 

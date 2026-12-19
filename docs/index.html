@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RimGui — 1:1 Dear ImGui Port in Pure Rust</title>
+  <meta name="description" content="Faithful 1:1 port of Dear ImGui in Rust Edition 2024. Zero core dependencies, zero global mutable state, zero per-frame heap allocations after warmup." />
+  <style>
+    :root {
+      --bg: #080b12;
+      --surface: #0f1522;
+      --surface-2: #151d2e;
+      --border: #233047;
+      --text: #e6edf7;
+      --muted: #8ea0ba;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      color: var(--text);
+      background:
+        radial-gradient(900px 420px at 15% -5%, rgba(56, 189, 248, 0.14), transparent 60%),
+        radial-gradient(700px 380px at 85% 0%, rgba(129, 140, 248, 0.14), transparent 60%),
+        var(--bg);
+      line-height: 1.55;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: linear-gradient(to bottom, rgba(0,0,0,0.45), transparent 75%);
+    }
+
+    .container {
+      width: min(1080px, calc(100% - 2.5rem));
+      margin: 0 auto;
+      position: relative;
+      z-index: 1;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(12px);
+      background: rgba(8, 11, 18, 0.78);
+      border-bottom: 1px solid rgba(35, 48, 71, 0.65);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 1rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-size: 1.05rem;
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    .brand-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.65);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      font-size: 0.92rem;
+    }
+
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+    .nav-links a:hover { color: var(--text); }
+
+    .hero {
+      padding: 5.5rem 0 3.5rem;
+      text-align: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 0.85rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(21, 29, 46, 0.8);
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 1.4rem;
+    }
+    .pill strong { color: var(--accent); font-weight: 600; }
+
+    h1 {
+      margin: 0 auto 1.1rem;
+      max-width: 16ch;
+      font-size: clamp(2.5rem, 6vw, 4.1rem);
+      line-height: 1.06;
+      letter-spacing: -0.035em;
+    }
+
+    .grad {
+      background: linear-gradient(90deg, #e6edf7 10%, #38bdf8 55%, #818cf8 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .subtitle {
+      margin: 0 auto 2rem;
+      max-width: 62ch;
+      font-size: 1.08rem;
+      color: var(--muted);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.8rem;
+      margin-bottom: 3rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.72rem 1.25rem;
+      border-radius: 9px;
+      font-weight: 600;
+      font-size: 0.94rem;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      color: var(--text);
+      background: var(--surface-2);
+      transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+    }
+    .btn:hover { transform: translateY(-1px); border-color: #3d5278; }
+    .btn.primary {
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      border-color: transparent;
+      color: #fff;
+      box-shadow: 0 8px 26px rgba(14, 165, 233, 0.25);
+    }
+    .btn.primary:hover { filter: brightness(1.07); }
+
+    .mock-editor {
+      margin: 0 auto;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: #0a0f19;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+      text-align: left;
+    }
+
+    .mock-titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.65rem 1rem;
+      background: #101725;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .dots { display: flex; gap: 0.42rem; }
+    .dots span { width: 10px; height: 10px; border-radius: 50%; background: #2c3b57; }
+    .dots span:nth-child(1) { background: #ef4444; }
+    .dots span:nth-child(2) { background: #f59e0b; }
+    .dots span:nth-child(3) { background: #22c55e; }
+
+    .mock-grid {
+      display: grid;
+      grid-template-columns: 200px 1fr 220px;
+      grid-template-rows: 220px 108px;
+      gap: 6px;
+      padding: 6px;
+      background: #070a11;
+    }
+
+    .pane {
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 2px solid rgba(56, 189, 248, 0.55);
+      padding: 0.65rem 0.75rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+      overflow: hidden;
+    }
+    .pane h4 {
+      margin: 0 0 0.5rem;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text);
+    }
+    .pane.viewport {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #162338, #0c1220 75%);
+      border-top-color: var(--accent);
+    }
+    .pane.bottom { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+
+    .tree-item { padding: 0.16rem 0.35rem; border-radius: 4px; }
+    .tree-item.active { background: rgba(56, 189, 248, 0.18); color: var(--text); }
+
+    .cube-canvas { width: 100%; height: 100%; position: absolute; inset: 0; }
+    .vp-badge {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      padding: 0.2rem 0.5rem;
+      border-radius: 6px;
+      background: rgba(8, 11, 18, 0.72);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--ok);
+    }
+
+    section { padding: 3.8rem 0; }
+    .section-head {
+      margin-bottom: 1.8rem;
+    }
+    .section-head h2 {
+      margin: 0 0 0.35rem;
+      font-size: 1.7rem;
+      letter-spacing: -0.025em;
+    }
+    .section-head p { margin: 0; color: var(--muted); }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 1rem;
+    }
+
+    .card {
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: rgba(15, 21, 34, 0.88);
+      padding: 1.2rem 1.25rem;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .card:hover { border-color: #3a527a; transform: translateY(-2px); }
+    .card h3 { margin: 0 0 0.45rem; font-size: 1.02rem; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+
+    .tag {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      padding: 0.18rem 0.5rem;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--accent);
+      margin-bottom: 0.65rem;
+    }
+
+    .crate-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 0.9rem;
+    }
+    .crate {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.75rem;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      padding: 1.15rem 1.25rem;
+    }
+    .crate-top { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+    .crate-name { font-family: var(--mono); font-weight: 700; color: var(--text); }
+    .crate-ver { font-family: var(--mono); font-size: 0.78rem; color: var(--ok); }
+    .crate p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+    .crate-links { display: flex; gap: 0.9rem; font-size: 0.84rem; }
+    .crate-links a { color: var(--accent); text-decoration: none; }
+    .crate-links a:hover { text-decoration: underline; }
+
+    .code-wrap {
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: #0b101b;
+      overflow: hidden;
+    }
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.55rem 0.95rem;
+      border-bottom: 1px solid var(--border);
+      background: #101725;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .copy-btn {
+      font-family: var(--sans);
+      font-size: 0.76rem;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.25rem 0.65rem;
+      cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--accent); }
+    pre {
+      margin: 0;
+      padding: 1.05rem 1.15rem;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.86rem;
+      line-height: 1.55;
+      color: #dbeafe;
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 2rem 0 3rem;
+      margin-top: 2rem;
+      color: var(--muted);
+      font-size: 0.88rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+
+    @media (max-width: 760px) {
+      .mock-grid { grid-template-columns: 1fr; grid-template-rows: auto; }
+      .pane.viewport { height: 210px; }
+      .pane.bottom { grid-template-columns: 1fr; }
+      .nav-links a.hide-sm { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="#">
+        <span class="brand-dot" aria-hidden="true"></span>
+        RimGui
+      </a>
+      <nav class="nav-links">
+        <a class="hide-sm" href="#features">Features</a>
+        <a class="hide-sm" href="#crates">Crates</a>
+        <a class="hide-sm" href="#quickstart">Quick Start</a>
+        <a href="https://docs.rs/rimgui">Docs</a>
+        <a href="https://github.com/v3nn7/rimgui">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="pill">
+        <span>Release</span>
+        <strong>v0.1.1</strong>
+        <span>· Rust Edition 2024 · MPL-2.0</span>
+      </div>
+      <h1>Dear ImGui,<br /><span class="grad">faithfully ported to Rust.</span></h1>
+      <p class="subtitle">
+        A 1:1 port of Dear ImGui with zero core dependencies, zero global mutable state,
+        and zero per-frame heap allocations after warmup.
+      </p>
+      <div class="actions">
+        <a class="btn primary" href="https://crates.io/crates/rimgui">View on crates.io</a>
+        <a class="btn" href="https://github.com/v3nn7/rimgui">Star on GitHub</a>
+        <a class="btn" href="https://docs.rs/rimgui">API Docs</a>
+      </div>
+
+      <div class="mock-editor" aria-label="RimGui 3D Editor layout preview">
+        <div class="mock-titlebar">
+          <div class="dots"><span></span><span></span><span></span></div>
+          <span>RimGui 3D Editor Demo — Docking · RTT Viewport · Multi-Viewport · wgpu 30</span>
+          <span>v0.1.1</span>
+        </div>
+        <div class="mock-grid">
+          <div class="pane">
+            <h4>Hierarchy</h4>
+            <div class="tree-item">▾ Main Scene</div>
+            <div class="tree-item active">&nbsp;&nbsp;▸ Hero Cube</div>
+            <div class="tree-item">&nbsp;&nbsp;▸ Directional Light</div>
+            <div class="tree-item">&nbsp;&nbsp;▸ Ground Grid</div>
+            <div class="tree-item">&nbsp;&nbsp;▸ Orbit Camera</div>
+          </div>
+          <div class="pane viewport">
+            <canvas id="cube" class="cube-canvas"></canvas>
+            <div class="vp-badge">0 alloc/frame · 60 FPS</div>
+          </div>
+          <div class="pane">
+            <h4>Inspector</h4>
+            <div>Transform</div>
+            <div style="margin-top:.35rem;font-family:var(--mono);font-size:.73rem;color:#93c5fd;">
+              Pos &nbsp;0.00 &nbsp;0.50 &nbsp;0.00<br />
+              Rot &nbsp;0.0° &nbsp;38.4° &nbsp;0.0°<br />
+              Scl &nbsp;1.00 &nbsp;1.00 &nbsp;1.00
+            </div>
+            <div style="margin-top:.75rem;color:var(--ok);">● Gizmo: Translate</div>
+          </div>
+          <div class="pane bottom">
+            <div>
+              <h4>Asset Browser</h4>
+              <span style="font-family:var(--mono);font-size:.74rem;">mesh_cube.obj · grid.wgsl · segoeui.ttf · icons_sdf</span>
+            </div>
+            <div>
+              <h4>Console &amp; Profiler</h4>
+              <span style="font-family:var(--mono);font-size:.74rem;color:#93c5fd;">[info] RimGui ready — zero heap allocations per frame</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="section-head">
+        <h2>Built for correctness first</h2>
+        <p>Exact Dear ImGui mental model, rewritten cleanly without fighting the borrow checker.</p>
+      </div>
+      <div class="cards">
+        <article class="card">
+          <span class="tag">ZERO DEPS</span>
+          <h3>Backend-agnostic core</h3>
+          <p><code>rimgui</code> has zero external dependencies and emits flat <code>Vertex</code>, <code>u32</code>, and <code>DrawCmd</code> slices ready for any renderer.</p>
+        </article>
+        <article class="card">
+          <span class="tag">ZERO GLOBALS</span>
+          <h3>Arena-indexed state</h3>
+          <p>No <code>static mut GImGui</code>, no <code>Rc&lt;RefCell&lt;_&gt;&gt;</code>, and no raw pointers in core. Everything is addressed via <code>WindowIdx</code> and <code>Id</code>.</p>
+        </article>
+        <article class="card">
+          <span class="tag">ZERO ALLOC</span>
+          <h3>Steady-state hot loop</h3>
+          <p>Draw buffers retain their capacity across frames via <code>.clear()</code> — verified by a counting allocator integration test.</p>
+        </article>
+        <article class="card">
+          <span class="tag">3D DEMO</span>
+          <h3>Docking &amp; Multi-Viewport</h3>
+          <p>Draggable splitters, drag-to-swap panels, offscreen <code>wgpu 30</code> 3D viewport, translate gizmo, INI persistence, and detachable OS windows.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="crates">
+      <div class="section-head">
+        <h2>Workspace crates</h2>
+        <p>Modular packages published together at version <code>0.1.1</code>.</p>
+      </div>
+      <div class="crate-list">
+        <article class="crate">
+          <div>
+            <div class="crate-top"><span class="crate-name">rimgui</span><span class="crate-ver">0.1.1</span></div>
+            <p>Core immediate-mode UI, DrawList, widgets, tables, tabs, docking helpers, demo window, and zero-dependency math.</p>
+          </div>
+          <div class="crate-links">
+            <a href="https://crates.io/crates/rimgui">crates.io</a>
+            <a href="https://docs.rs/rimgui">docs.rs</a>
+          </div>
+        </article>
+        <article class="crate">
+          <div>
+            <div class="crate-top"><span class="crate-name">rimgui-wgpu</span><span class="crate-ver">0.1.1</span></div>
+            <p>Renderer backend for <code>wgpu 30</code> with WGSL shaders, offscreen 3D viewport, and secondary swapchain helper.</p>
+          </div>
+          <div class="crate-links">
+            <a href="https://crates.io/crates/rimgui-wgpu">crates.io</a>
+            <a href="https://docs.rs/rimgui-wgpu">docs.rs</a>
+          </div>
+        </article>
+        <article class="crate">
+          <div>
+            <div class="crate-top"><span class="crate-name">rimgui-winit</span><span class="crate-ver">0.1.1</span></div>
+            <p><code>winit 0.30</code> input integration, DPI scaling, atomic INI persistence, and multi-viewport event bridge.</p>
+          </div>
+          <div class="crate-links">
+            <a href="https://crates.io/crates/rimgui-winit">crates.io</a>
+            <a href="https://docs.rs/rimgui-winit">docs.rs</a>
+          </div>
+        </article>
+        <article class="crate">
+          <div>
+            <div class="crate-top"><span class="crate-name">rimgui-ttf</span><span class="crate-ver">0.1.1</span></div>
+            <p>Optional <code>ab_glyph</code> TrueType rasterizer supporting multi-size shared font atlases and Polish diacritics.</p>
+          </div>
+          <div class="crate-links">
+            <a href="https://crates.io/crates/rimgui-ttf">crates.io</a>
+            <a href="https://docs.rs/rimgui-ttf">docs.rs</a>
+          </div>
+        </article>
+        <article class="crate">
+          <div>
+            <div class="crate-top"><span class="crate-name">rimgui-c</span><span class="crate-ver">0.1.1</span></div>
+            <p>C ABI bindings (<code>rlib</code> / <code>cdylib</code> / <code>staticlib</code>) with generated/verified <code>rimgui.h</code> header.</p>
+          </div>
+          <div class="crate-links">
+            <a href="https://crates.io/crates/rimgui-c">crates.io</a>
+            <a href="https://docs.rs/rimgui-c">docs.rs</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="quickstart">
+      <div class="section-head">
+        <h2>Quick start</h2>
+        <p>Run the interactive 3D editor demo right away or embed <code>rimgui</code> in your own engine.</p>
+      </div>
+      <div class="code-wrap">
+        <div class="code-head">
+          <span>Cargo.toml &amp; Demo</span>
+          <button class="copy-btn" type="button" id="copy-btn">Copy</button>
+        </div>
+        <pre><code id="snippet">[dependencies]
+rimgui = "0.1.1"
+rimgui-wgpu = "0.1.1"
+rimgui-winit = "0.1.1"
+rimgui-ttf = "0.1.1"
+
+# Run the 3D Editor Demo from the repository:
+# git clone https://github.com/v3nn7/rimgui
+# cd rimgui && cargo run -p rimgui-demo</code></pre>
+      </div>
+    </section>
+
+    <footer>
+      <span>Licensed under <strong>MPL-2.0</strong> · Dear ImGui port attribution (MIT, Omar Cornut)</span>
+      <span><a href="https://github.com/v3nn7/rimgui">github.com/v3nn7/rimgui</a></span>
+    </footer>
+  </main>
+
+  <script>
+    const copyBtn = document.getElementById("copy-btn");
+    const snippet = document.getElementById("snippet");
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(snippet.textContent);
+        copyBtn.textContent = "Copied!";
+        setTimeout(() => (copyBtn.textContent = "Copy"), 1500);
+      } catch {
+        copyBtn.textContent = "Select & Copy";
+      }
+    });
+
+    // Subtle wireframe rotating cube preview with RGB translate gizmo.
+    const canvas = document.getElementById("cube");
+    const ctx = canvas.getContext("2d");
+    const verts = [
+      [-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],
+      [-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]
+    ];
+    const edges = [
+      [0,1],[1,2],[2,3],[3,0],
+      [4,5],[5,6],[6,7],[7,4],
+      [0,4],[1,5],[2,6],[3,7]
+    ];
+
+    function project([x, y, z], a, w, h) {
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const x1 = x * ca - z * sa;
+      const z1 = x * sa + z * ca;
+      const pitch = 0.45, cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const y2 = y * cp - z1 * sp;
+      const z2 = y * sp + z1 * cp + 4.4;
+      const s = Math.min(w, h) * 0.68 / z2;
+      return [w * 0.5 + x1 * s, h * 0.5 - y2 * s];
+    }
+
+    let t = 0;
+    function frame() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      // Cube wireframe
+      const pts = verts.map(v => project(v, t, w, h));
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = "#38bdf8";
+      ctx.beginPath();
+      for (const [i, j] of edges) {
+        ctx.moveTo(pts[i][0], pts[i][1]);
+        ctx.lineTo(pts[j][0], pts[j][1]);
+      }
+      ctx.stroke();
+
+      // Translate gizmo axes
+      const o = project([0, 0, 0], t, w, h);
+      const axes = [
+        { p: project([1.45, 0, 0], t, w, h), c: "#ef4444" },
+        { p: project([0, 1.45, 0], t, w, h), c: "#22c55e" },
+        { p: project([0, 0, 1.45], t, w, h), c: "#3b82f6" }
+      ];
+      ctx.lineWidth = 2.2;
+      for (const ax of axes) {
+        ctx.strokeStyle = ax.c;
+        ctx.beginPath();
+        ctx.moveTo(o[0], o[1]);
+        ctx.lineTo(ax.p[0], ax.p[1]);
+        ctx.stroke();
+      }
+      t += 0.012;
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
