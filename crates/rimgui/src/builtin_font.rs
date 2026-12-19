@@ -12,7 +12,7 @@ pub const GLYPH_H: u32 = 7;
 const CELL_W: u32 = 8;
 const CELL_H: u32 = 10;
 const GRID_COLS: u32 = 16;
-const GRID_ROWS: u32 = 6;
+const GRID_ROWS: u32 = 8;
 
 /// Packed atlas RGBA8 pixels produced by [`build_builtin_font_atlas`].
 #[derive(Clone, Debug)]
@@ -77,6 +77,48 @@ pub fn build_builtin_font_atlas(atlas: &mut FontAtlas, tex_id: u64) -> BuiltinFo
                     rgba8[i + 1] = 255;
                     rgba8[i + 2] = 255;
                     rgba8[i + 3] = 255;
+                }
+            }
+        }
+
+        let u0 = (cx + 1) as f32 * inv_w;
+        let v0 = (cy + 1) as f32 * inv_h;
+        let u1 = (cx + 1 + GLYPH_W) as f32 * inv_w;
+        let v1 = (cy + 1 + GLYPH_H) as f32 * inv_h;
+
+        atlas.glyphs.insert(
+            ch,
+            FontGlyph {
+                codepoint: ch,
+                advance_x: 6.0,
+                x0: 0.0,
+                y0: 2.0,
+                x1: GLYPH_W as f32,
+                y1: 2.0 + GLYPH_H as f32,
+                u0,
+                v0,
+                u1,
+                v1,
+            },
+        );
+    }
+
+    // Polish diacritics packed into cells 96..114 (rows 6-7).
+    for (i, &(ch, rows)) in FONT_POLISH_5X7.iter().enumerate() {
+        let cell = 96u32 + i as u32;
+        let cx = (cell % GRID_COLS) * CELL_W;
+        let cy = (cell / GRID_COLS) * CELL_H;
+
+        for (ry, &row_bits) in rows.iter().enumerate() {
+            for rx in 0..GLYPH_W {
+                if (row_bits & (1 << (4 - rx))) != 0 {
+                    let px = cx + 1 + rx;
+                    let py = cy + 1 + ry as u32;
+                    let idx = ((py * width + px) * 4) as usize;
+                    rgba8[idx] = 255;
+                    rgba8[idx + 1] = 255;
+                    rgba8[idx + 2] = 255;
+                    rgba8[idx + 3] = 255;
                 }
             }
         }
@@ -211,6 +253,29 @@ const FONT_5X7: [[u8; 7]; 95] = [
     [0x00,0x00,0x08,0x15,0x02,0x00,0x00], // '~'
 ];
 
+/// Crisp 5×7 row-major bitmaps for the 18 Polish diacritic letters.
+#[rustfmt::skip]
+const FONT_POLISH_5X7: &[(char, [u8; 7])] = &[
+    ('Ą', [0x0E,0x11,0x11,0x1F,0x11,0x11,0x03]),
+    ('Ć', [0x02,0x04,0x0E,0x10,0x10,0x11,0x0E]),
+    ('Ę', [0x1F,0x10,0x1E,0x10,0x10,0x1F,0x03]),
+    ('Ł', [0x10,0x10,0x14,0x18,0x10,0x10,0x1F]),
+    ('Ń', [0x02,0x04,0x11,0x19,0x15,0x13,0x11]),
+    ('Ó', [0x02,0x04,0x0E,0x11,0x11,0x11,0x0E]),
+    ('Ś', [0x02,0x04,0x0F,0x10,0x0E,0x01,0x1E]),
+    ('Ź', [0x02,0x04,0x1F,0x02,0x04,0x08,0x1F]),
+    ('Ż', [0x04,0x00,0x1F,0x02,0x04,0x08,0x1F]),
+    ('ą', [0x00,0x0E,0x01,0x0F,0x11,0x0F,0x03]),
+    ('ć', [0x02,0x04,0x0E,0x10,0x10,0x10,0x0E]),
+    ('ę', [0x00,0x0E,0x11,0x1F,0x10,0x0E,0x03]),
+    ('ł', [0x0C,0x04,0x06,0x0C,0x04,0x04,0x0E]),
+    ('ń', [0x02,0x04,0x16,0x19,0x11,0x11,0x11]),
+    ('ó', [0x02,0x04,0x0E,0x11,0x11,0x11,0x0E]),
+    ('ś', [0x02,0x04,0x0E,0x10,0x0E,0x01,0x1E]),
+    ('ź', [0x02,0x04,0x1F,0x02,0x04,0x08,0x1F]),
+    ('ż', [0x04,0x00,0x1F,0x02,0x04,0x08,0x1F]),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -220,12 +285,15 @@ mod tests {
         let mut atlas = FontAtlas::new();
         let tex = build_builtin_font_atlas(&mut atlas, 1);
         assert_eq!(tex.width, 128);
-        assert_eq!(tex.height, 60);
-        assert_eq!(tex.rgba8.len(), (128 * 60 * 4) as usize);
-        assert_eq!(atlas.glyphs.len(), 95);
+        assert_eq!(tex.height, 80);
+        assert_eq!(tex.rgba8.len(), (128 * 80 * 4) as usize);
+        assert_eq!(atlas.glyphs.len(), 95 + 18);
         assert!(atlas.glyph('A').is_some());
         assert!(atlas.glyph('~').is_some());
         assert!(atlas.glyph(' ').is_some());
+        for ch in "ĄąĆćĘęŁłŃńÓóŚśŹźŻż".chars() {
+            assert!(atlas.glyph(ch).is_some(), "missing Polish glyph {ch}");
+        }
 
         // Center of white pixel cell must be opaque white.
         let px = ((4 * tex.width + 4) * 4) as usize;
