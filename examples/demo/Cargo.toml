@@ -10,6 +10,6 @@ rimgui = { path = "../../crates/rimgui" }
 rimgui-ttf = { path = "../../crates/rimgui-ttf" }
 rimgui-wgpu = { path = "../../crates/rimgui-wgpu" }
 rimgui-winit = { path = "../../crates/rimgui-winit" }
-wgpu = "24"
+wgpu = "30"
 winit = "0.30"
 pollster = "0.4"

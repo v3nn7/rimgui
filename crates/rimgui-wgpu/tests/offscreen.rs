@@ -7,17 +7,19 @@ use rimgui_wgpu::Renderer;
 #[test]
 fn offscreen_gpu_render_draws_demo_window_pixels() {
     let instance = wgpu::Instance::default();
-    let Some(adapter) =
+    let Ok(adapter) =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::LowPower,
             compatible_surface: None,
             force_fallback_adapter: false,
+            apply_limit_buckets: false,
         }))
-        .or_else(|| {
+        .or_else(|_| {
             pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::LowPower,
                 compatible_surface: None,
                 force_fallback_adapter: true,
+                apply_limit_buckets: false,
             }))
         })
     else {
@@ -25,15 +27,14 @@ fn offscreen_gpu_render_draws_demo_window_pixels() {
         return;
     };
 
-    let (device, queue) = pollster::block_on(adapter.request_device(
-        &wgpu::DeviceDescriptor {
-            label: Some("rimgui_offscreen_test"),
-            required_features: wgpu::Features::empty(),
-            required_limits: wgpu::Limits::default(),
-            memory_hints: wgpu::MemoryHints::default(),
-        },
-        None,
-    ))
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("rimgui_offscreen_test"),
+        required_features: wgpu::Features::empty(),
+        required_limits: wgpu::Limits::default(),
+        experimental_features: wgpu::ExperimentalFeatures::disabled(),
+        memory_hints: wgpu::MemoryHints::default(),
+        trace: wgpu::Trace::Off,
+    }))
     .expect("request device");
 
     let width = 960u32;
@@ -87,6 +88,7 @@ fn offscreen_gpu_render_draws_demo_window_pixels() {
             label: Some("offscreen_pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &view,
+                depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(wgpu::Color {
@@ -101,6 +103,7 @@ fn offscreen_gpu_render_draws_demo_window_pixels() {
             depth_stencil_attachment: None,
             timestamp_writes: None,
             occlusion_query_set: None,
+            multiview_mask: None,
         });
         renderer.render(&device, &queue, &mut pass, &dd, width, height);
     }
@@ -138,8 +141,8 @@ fn offscreen_gpu_render_draws_demo_window_pixels() {
 
     let slice = readback.slice(..);
     slice.map_async(wgpu::MapMode::Read, |res| res.expect("map readback"));
-    device.poll(wgpu::Maintain::Wait);
-    let data = slice.get_mapped_range();
+    let _ = device.poll(wgpu::PollType::wait_indefinitely());
+    let data = slice.get_mapped_range().expect("mapped readback range");
     let non_black = data
         .as_chunks::<4>()
         .0

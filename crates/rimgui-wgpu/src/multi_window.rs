@@ -95,6 +95,7 @@ impl SecondaryWindowConfig {
         wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
+            color_space: wgpu::SurfaceColorSpace::default(),
             width: clamped.width,
             height: clamped.height,
             present_mode,
@@ -207,6 +208,7 @@ impl SecondarySurface {
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
+            color_space: wgpu::SurfaceColorSpace::default(),
             width: clamped.width,
             height: clamped.height,
             present_mode,
@@ -288,15 +290,15 @@ impl SecondarySurface {
             return SurfaceHealth::Skipped;
         }
 
-        let output = match self.surface.get_current_texture() {
-            Ok(frame) => frame,
-            Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+        let (output, suboptimal) = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame) => (frame, false),
+            wgpu::CurrentSurfaceTexture::Suboptimal(frame) => (frame, true),
+            wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
                 self.surface.configure(device, &self.config);
                 return SurfaceHealth::Reconfigured;
             }
-            Err(_) => return SurfaceHealth::Skipped,
+            _ => return SurfaceHealth::Skipped,
         };
-        let suboptimal = output.suboptimal;
 
         let view = output
             .texture
@@ -310,6 +312,7 @@ impl SecondarySurface {
                 label: Some("rimgui_secondary_window_pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &view,
+                    depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(clear_color),
@@ -319,6 +322,7 @@ impl SecondarySurface {
                 depth_stencil_attachment: None,
                 timestamp_writes: None,
                 occlusion_query_set: None,
+                multiview_mask: None,
             });
             renderer.render(
                 device,
@@ -331,7 +335,7 @@ impl SecondarySurface {
         }
 
         queue.submit(core::iter::once(encoder.finish()));
-        output.present();
+        queue.present(output);
 
         if suboptimal {
             self.surface.configure(device, &self.config);

@@ -284,6 +284,7 @@ fn create_static_buffer<T: Copy>(
     buffer
         .slice(..)
         .get_mapped_range_mut()
+        .expect("newly created mapped buffer must be writable")
         .copy_from_slice(bytes);
     buffer.unmap();
     buffer
@@ -349,8 +350,8 @@ impl OffscreenViewport {
 
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("rimgui_offscreen_pipeline_layout"),
-            bind_group_layouts: &[&uniform_bgl],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(&uniform_bgl)],
+            immediate_size: 0,
         });
 
         let vertex_attrs = [
@@ -377,11 +378,11 @@ impl OffscreenViewport {
             vertex: wgpu::VertexState {
                 module: &shader,
                 entry_point: Some("vs_main"),
-                buffers: &[wgpu::VertexBufferLayout {
+                buffers: &[Some(wgpu::VertexBufferLayout {
                     array_stride: size_of::<SceneVertex>() as wgpu::BufferAddress,
                     step_mode: wgpu::VertexStepMode::Vertex,
                     attributes: &vertex_attrs,
-                }],
+                })],
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
             },
             fragment: Some(wgpu::FragmentState {
@@ -405,13 +406,13 @@ impl OffscreenViewport {
             },
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: DEPTH_FORMAT,
-                depth_write_enabled: true,
-                depth_compare: wgpu::CompareFunction::Less,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Less),
                 stencil: wgpu::StencilState::default(),
                 bias: wgpu::DepthBiasState::default(),
             }),
             multisample: wgpu::MultisampleState::default(),
-            multiview: None,
+            multiview_mask: None,
             cache: None,
         });
 
@@ -585,6 +586,7 @@ impl OffscreenViewport {
             label: Some("rimgui_offscreen_viewport_pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &self.color_view,
+                depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(clear),
@@ -601,6 +603,7 @@ impl OffscreenViewport {
             }),
             timestamp_writes: None,
             occlusion_query_set: None,
+            multiview_mask: None,
         });
 
         pass.set_pipeline(&self.pipeline);

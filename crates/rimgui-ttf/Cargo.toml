@@ -5,12 +5,11 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme = "../../README.md"
 description = "TrueType font rasterization and multi-size atlas builder for RimGui."
 keywords = ["imgui", "gui", "font", "ttf", "atlas"]
 categories = ["gui", "rendering"]
 
 [dependencies]
-rimgui = { version = "0.1.0", path = "../rimgui" }
+rimgui = { version = "0.1.1", path = "../rimgui" }
 ab_glyph = "0.2"
