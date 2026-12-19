@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: API Documentation (docs.rs)
+    url: https://docs.rs/rimgui
+    about: Browse generated documentation for the core rimgui crate.
+  - name: Live WASM Demo
+    url: https://v3nn7.github.io/rimgui/
+    about: Try RimGui live in your browser (WebAssembly + WebGL2).

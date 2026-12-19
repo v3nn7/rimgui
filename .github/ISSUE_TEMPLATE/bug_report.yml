@@ -1,0 +1,65 @@
+name: Bug Report
+description: Report a bug, crash, rendering glitch, or Dear ImGui behavior mismatch.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve **RimGui**! Please include enough details so we can reproduce the issue.
+
+  - type: dropdown
+    id: crate
+    attributes:
+      label: Affected crate
+      options:
+        - rimgui (core)
+        - rimgui-wgpu
+        - rimgui-winit
+        - rimgui-ttf
+        - rimgui-c
+        - rimgui-demo (3D Editor)
+        - WASM / WebGL2 demo
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version / Commit
+      placeholder: e.g. 0.1.1 or commit 42996e6
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click / scroll / drag ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: |
+        - OS: Windows 11 / Linux / macOS / Browser
+        - GPU / Backend: e.g. RTX 3060 (DX12 / Vulkan / WebGL2)
+        - Rust version: rustc --version
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or logs
+      description: Optional screenshots, stack traces, or console output.

@@ -1,0 +1,31 @@
+name: Feature Request / ImGui Parity
+description: Suggest a missing Dear ImGui feature, improvement, or backend enhancement.
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Dear ImGui 1:1 parity
+        - Rendering backend (wgpu / WebGL2)
+        - Platform integration (winit / DPI / INI)
+        - Fonts (rimgui-ttf)
+        - C ABI (rimgui-c)
+        - Documentation / Demo
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What feature or Dear ImGui API/behavior would you like to see?
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Motivation & references
+      description: Why is this useful? Link to the corresponding Dear ImGui function/issue if applicable.
