@@ -4,7 +4,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "../../README.md"
+description = "Winit platform, DPI scaling, INI persistence, and multi-viewport bridge for RimGui."
+keywords = ["imgui", "gui", "winit", "input", "windowing"]
+categories = ["gui", "game-development"]
 
 [dependencies]
-rimgui = { path = "../rimgui" }
+rimgui = { version = "0.1.0", path = "../rimgui" }
 winit = "0.30"

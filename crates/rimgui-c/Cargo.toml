@@ -4,9 +4,15 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "../../README.md"
+description = "C ABI bindings and header for RimGui."
+keywords = ["imgui", "gui", "c-api", "ffi"]
+categories = ["gui", "api-bindings"]
 
 [lib]
 crate-type = ["rlib", "cdylib", "staticlib"]
 
 [dependencies]
-rimgui = { path = "../rimgui" }
+rimgui = { version = "0.1.0", path = "../rimgui" }

@@ -4,9 +4,15 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "../../README.md"
+description = "wgpu renderer, offscreen 3D viewport, and multi-window backend for RimGui."
+keywords = ["imgui", "gui", "wgpu", "renderer", "graphics"]
+categories = ["gui", "rendering::engine"]
 
 [dependencies]
-rimgui = { path = "../rimgui" }
+rimgui = { version = "0.1.0", path = "../rimgui" }
 wgpu = "24"
 
 [dev-dependencies]

@@ -4,5 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "../../README.md"
+description = "Faithful 1:1 port of Dear ImGui in pure Rust (Edition 2024) with zero core dependencies."
+keywords = ["imgui", "gui", "ui", "immediate-mode", "gamedev"]
+categories = ["gui", "game-development"]
 
 [dependencies]
