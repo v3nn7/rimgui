@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/logo.png" alt="RimGui logo" width="128" />
+
 # RimGui
 
 **A faithful 1:1 port of [Dear ImGui](https://github.com/ocornut/imgui) in pure Rust (Edition 2024).**

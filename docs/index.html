@@ -4,6 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>RimGui — 1:1 Dear ImGui Port in Pure Rust</title>
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <link rel="apple-touch-icon" href="./logo.png" />
   <meta name="description" content="Faithful 1:1 port of Dear ImGui in Rust Edition 2024. Zero core dependencies, zero global mutable state, zero per-frame heap allocations after warmup." />
   <style>
     :root {
@@ -82,12 +84,13 @@
       text-decoration: none;
     }
 
-    .brand-dot {
-      width: 11px;
-      height: 11px;
-      border-radius: 3px;
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      box-shadow: 0 0 14px rgba(56, 189, 248, 0.65);
+    .brand-logo {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      object-fit: cover;
+      background: #ffffff;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
     }
 
     .nav-links {
@@ -361,7 +364,7 @@
   <header>
     <div class="container nav">
       <a class="brand" href="#">
-        <span class="brand-dot" aria-hidden="true"></span>
+        <img class="brand-logo" src="./logo.png" alt="RimGui logo" />
         RimGui
       </a>
       <nav class="nav-links">
