@@ -1,0 +1,12 @@
+{
+    "afk-loop":  {
+                     "enabled":  true,
+                     "Stop":  [
+                                  {
+                                      "type":  "command",
+                                      "command":  "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"./hooks/afk-stop.ps1\"",
+                                      "timeout":  15
+                                  }
+                              ]
+                 }
+}

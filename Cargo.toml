@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/rimgui",
+    "crates/rimgui-c",
+    "crates/rimgui-ttf",
+    "crates/rimgui-winit",
+    "crates/rimgui-wgpu",
+    "examples/demo",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+authors = ["v3nn7"]
