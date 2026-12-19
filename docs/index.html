@@ -750,12 +750,14 @@ rimgui-ttf = "0.1.1"
           gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
           gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxs, gl.STREAM_DRAW);
 
+          let lastVtxOffset = -1;
           for (let i = 0; i < cLen; i++) {
             const off = i * 40;
             const minX = cmdView.getFloat32(off + 0, true);
             const minY = cmdView.getFloat32(off + 4, true);
             const maxX = cmdView.getFloat32(off + 8, true);
             const maxY = cmdView.getFloat32(off + 12, true);
+            const vtxOffset = cmdView.getUint32(off + 24, true);
             const idxOffset = cmdView.getUint32(off + 28, true);
             const elemCount = cmdView.getUint32(off + 32, true);
             if (elemCount === 0) continue;
@@ -765,6 +767,14 @@ rimgui-ttf = "0.1.1"
             const sw = Math.max(0, Math.floor((maxX - minX) * dpr));
             const sh = Math.max(0, Math.floor((maxY - minY) * dpr));
             if (sw === 0 || sh === 0) continue;
+
+            if (vtxOffset !== lastVtxOffset) {
+              const base = vtxOffset * STRIDE;
+              gl.vertexAttribPointer(0, 2, gl.FLOAT, false, STRIDE, base + 0);
+              gl.vertexAttribPointer(1, 2, gl.FLOAT, false, STRIDE, base + 8);
+              gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, STRIDE, base + 16);
+              lastVtxOffset = vtxOffset;
+            }
 
             gl.scissor(sx, sy, sw, sh);
             gl.drawElements(gl.TRIANGLES, elemCount, gl.UNSIGNED_INT, idxOffset * 4);
