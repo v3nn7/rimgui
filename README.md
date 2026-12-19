@@ -16,6 +16,10 @@ Zero core dependencies · Zero global mutable state · Zero per-frame heap alloc
 
 [Documentation](https://docs.rs/rimgui) · [Crates.io](https://crates.io/crates/rimgui) · [Website](https://v3nn7.github.io/rimgui/) · [3D Editor Demo](#3d-editor-demo) · [Quick Start](#quick-start)
 
+<br />
+
+<img src="docs/rimgui_demo.gif" alt="RimGui Demo & Metrics preview (8s @ 50 FPS)" width="780" />
+
 </div>
 
 ---
