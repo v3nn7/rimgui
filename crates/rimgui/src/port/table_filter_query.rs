@@ -1854,7 +1854,8 @@ impl<'a> Parser<'a> {
             let quote_start = self.pos;
             let qs = self.parse_quoted_string()?;
             let after_quote = self.pos;
-            if let Some((raw_op, op_len)) = self.match_op_at(after_quote) {
+            let op_pos = self.peek_skip_ws(after_quote);
+            if let Some((raw_op, op_len)) = self.match_op_at(op_pos) {
                 if qs.is_empty() {
                     return Err(QueryParseError::new(
                         QueryParseErrorKind::EmptyColumnName,
@@ -1862,7 +1863,7 @@ impl<'a> Parser<'a> {
                         after_quote - quote_start,
                     ));
                 }
-                self.pos += op_len;
+                self.pos = op_pos + op_len;
                 return self.parse_column_rhs(qs, raw_op, negated);
             }
             return Ok(FilterTerm::Text { value: qs, negated });
@@ -3075,8 +3076,9 @@ mod tests {
         let q = TableFilterQuery::parse(
             r#"(service:api status=500..599) OR (service:auth latency>=40) OR msg:"cold start""#,
         );
-        // Parentheses are treated as literal text characters (not grouping syntax).
-        assert!(q.is_ok());
+        // Parentheses are treated as literal text characters (not grouping syntax),
+        // so `599)` is rejected as an invalid numeric range bound.
+        assert_eq!(q.unwrap_err().kind, QueryParseErrorKind::InvalidRange);
 
         let q2 = TableFilterQuery::parse(
             r#"service:api status=500..599 latency>=200 OR service:auth status=429 OR msg:"cold start""#,

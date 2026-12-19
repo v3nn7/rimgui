@@ -11,5 +11,5 @@ keywords = ["imgui", "gui", "font", "ttf", "atlas"]
 categories = ["gui", "rendering"]
 
 [dependencies]
-rimgui = { version = "0.1.1", path = "../rimgui" }
+rimgui = { version = "0.2.0", path = "../rimgui" }
 ab_glyph = "0.2"

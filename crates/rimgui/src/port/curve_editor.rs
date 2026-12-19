@@ -2026,11 +2026,19 @@ fn handle_canvas_interaction(
 ) -> bool {
     let mut changed = false;
     let read_only = state.flags.contains(CurveEditorFlags::READ_ONLY) || ctx.is_disabled();
-    let hovered = ctx.item_hoverable(canvas, canvas_id, ItemFlags::NONE);
+    let pad = state.hit_radius.max(1.0);
+    let hover_bb = Rect::from_coords(
+        canvas.min.x - pad,
+        canvas.min.y - pad,
+        canvas.max.x + pad,
+        canvas.max.y + pad,
+    );
+    let hovered = ctx.item_hoverable(hover_bb, canvas_id, ItemFlags::NONE);
     let mouse_pos = ctx.io.mouse_pos;
     let mouse_valid = ctx.io.is_mouse_pos_valid(mouse_pos);
+    let inside_canvas = mouse_valid && canvas.contains(mouse_pos);
 
-    if hovered && mouse_valid {
+    if hovered && inside_canvas {
         state.hovered_curve_pos = Some(state.screen_to_domain(mouse_pos, canvas));
     } else if ctx.active_id != canvas_id {
         state.hovered_curve_pos = None;
@@ -2096,7 +2104,7 @@ fn handle_canvas_interaction(
                         changed = true;
                     }
                 }
-                None => {
+                None if inside_canvas => {
                     let dom = state.screen_to_domain(mouse_pos, canvas);
                     let y = if state.flags.contains(CurveEditorFlags::SNAP_TO_GRID) {
                         snap_value(state.sample(dom.x), state.grid.snap_step_y)
@@ -2113,7 +2121,7 @@ fn handle_canvas_interaction(
                         changed = true;
                     }
                 }
-                Some(CurveHandle::InTangent(_) | CurveHandle::OutTangent(_)) => {}
+                Some(CurveHandle::InTangent(_) | CurveHandle::OutTangent(_)) | None => {}
             }
         } else if left_clicked {
             if let Some(handle) = state.hovered_handle {

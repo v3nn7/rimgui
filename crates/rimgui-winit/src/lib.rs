@@ -10,6 +10,7 @@ use winit::window::{CursorIcon, Window};
 
 pub mod dpi_scaler;
 pub mod ini_file;
+pub mod nav_ime_bridge;
 pub mod viewport_bridge;
 
 /// Lightweight clipboard interface so applications can plug in any OS backend

@@ -289,7 +289,7 @@ impl ActiveEdge {
         } else {
             0.0
         };
-        let fx = edge.x0 + dxdy * (start_point - edge.y0) - off_x;
+        let fx = (edge.x0 - off_x) + dxdy * (start_point - edge.y0);
         if !fx.is_finite() {
             return None;
         }
@@ -1214,7 +1214,7 @@ pub fn fill_active_edges_new(
         }
 
         let mut x0 = e.fx;
-        let mut dx = e.fdx;
+        let dx = e.fdx;
         let mut xb = x0 + dx;
         let mut dy = e.fdy;
 
@@ -1250,7 +1250,6 @@ pub fn fill_active_edges_new(
                     sy1 = y_bottom - (sy1 - y_top);
                     std::mem::swap(&mut sy0, &mut sy1);
                     std::mem::swap(&mut x_bottom, &mut x_top);
-                    dx = -dx;
                     dy = -dy;
                     std::mem::swap(&mut x0, &mut xb);
                 }
@@ -1260,7 +1259,7 @@ pub fn fill_active_edges_new(
                 let x1_next = (x1 + 1) as f32;
                 let x2_f = x2 as f32;
 
-                let mut y_crossing = (y_top + dy * (x1_next - x0)).clamp(sy0, sy1);
+                let y_crossing = (y_top + dy * (x1_next - x0)).clamp(sy0, sy1);
                 let mut y_final = (y_top + dy * (x2_f - x0)).clamp(y_crossing, sy1);
 
                 let sign = e.direction;
@@ -1364,27 +1363,37 @@ pub fn rasterize_sorted_edges_with_scratch(
     let w = result.w;
     let h = result.h;
     let off_x_f = x_off as f32;
+    let off_y_f = y_off as f32;
 
     scratch.clear_active();
     let mut e_idx = 0usize;
-    let mut y = y_off;
 
     for j in 0..h {
         scratch.prepare_scanline(w);
-        let scan_y_top = y as f32;
+        let scan_y_top = j as f32;
         let scan_y_bottom = scan_y_top + 1.0;
 
         // Remove edges whose bottom ended at or above this scanline.
         scratch.active.retain(|a| a.is_active_at(scan_y_top));
 
         // Activate all new edges starting at or before the bottom of this row.
-        while e_idx < edges.len() && edges[e_idx].y0 <= scan_y_bottom {
+        while e_idx < edges.len() && (edges[e_idx].y0 - off_y_f) <= scan_y_bottom {
             let edge = &edges[e_idx];
             e_idx += 1;
-            if edge.y1 <= scan_y_top || edge.is_horizontal() {
+            if edge.is_horizontal() {
                 continue;
             }
-            if let Some(ae) = ActiveEdge::from_edge_offset(edge, off_x_f, scan_y_top) {
+            let local_edge = RasterEdge {
+                x0: edge.x0,
+                y0: edge.y0 - off_y_f,
+                x1: edge.x1,
+                y1: edge.y1 - off_y_f,
+                invert: edge.invert,
+            };
+            if local_edge.y1 <= scan_y_top {
+                continue;
+            }
+            if let Some(ae) = ActiveEdge::from_edge_offset(&local_edge, off_x_f, scan_y_top) {
                 if ae.ey > scan_y_top {
                     scratch.active.push(ae);
                 }
@@ -1414,7 +1423,6 @@ pub fn rasterize_sorted_edges_with_scratch(
         for ae in &mut scratch.active {
             ae.advance();
         }
-        y = y.saturating_add(1);
     }
 }
 

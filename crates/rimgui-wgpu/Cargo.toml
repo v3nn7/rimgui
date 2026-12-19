@@ -11,7 +11,7 @@ keywords = ["imgui", "gui", "wgpu", "renderer", "graphics"]
 categories = ["gui", "rendering::engine"]
 
 [dependencies]
-rimgui = { version = "0.1.1", path = "../rimgui" }
+rimgui = { version = "0.2.0", path = "../rimgui" }
 wgpu = "30"
 
 [dev-dependencies]

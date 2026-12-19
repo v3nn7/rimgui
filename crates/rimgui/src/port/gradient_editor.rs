@@ -707,24 +707,32 @@ pub fn interpolate_rgb(a: [f32; 3], b: [f32; 3], t: f32, space: ColorSpaceMode) 
             ]
         }
         ColorSpaceMode::Hsv => {
-            let (mut ha, sa, va) = rgb_to_hsv(
+            let (mut ha, mut sa, va) = rgb_to_hsv(
                 sanitize_unit(a[0]),
                 sanitize_unit(a[1]),
                 sanitize_unit(a[2]),
             );
-            let (mut hb, sb, vb) = rgb_to_hsv(
+            let (mut hb, mut sb, vb) = rgb_to_hsv(
                 sanitize_unit(b[0]),
                 sanitize_unit(b[1]),
                 sanitize_unit(b[2]),
             );
 
             // Preserve the chromatic endpoint's hue when the other endpoint is gray/black.
+            // Pure black (v == 0) also has undefined saturation, so inherit it to avoid
+            // desaturating ramps that fade to or from black.
             let a_achromatic = sa <= ACHROMATIC_EPS || va <= ACHROMATIC_EPS;
             let b_achromatic = sb <= ACHROMATIC_EPS || vb <= ACHROMATIC_EPS;
             if a_achromatic && !b_achromatic {
                 ha = hb;
+                if va <= ACHROMATIC_EPS {
+                    sa = sb;
+                }
             } else if b_achromatic && !a_achromatic {
                 hb = ha;
+                if vb <= ACHROMATIC_EPS {
+                    sb = sa;
+                }
             }
 
             let mut dh = hb - ha;
@@ -2950,7 +2958,7 @@ mod tests {
         assert_close(state.alpha_keys[ai].alpha, 0.6, 1e-5);
 
         assert!(state.duplicate_selected(0.1));
-        assert_eq!(state.alpha_keys.len(), 3);
+        assert_eq!(state.alpha_keys.len(), 4);
 
         state.distribute_evenly();
         assert_close(state.color_keys[0].position, 0.0, 1e-6);

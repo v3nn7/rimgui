@@ -1906,12 +1906,32 @@ pub fn show_drawing_canvas_demo(ctx: &mut Context, state: &mut CanvasDemoState) 
     let canvas_sz = Vec2::new(avail.x.max(min_sz.x), avail.y.max(min_sz.y));
     let canvas_p1 = canvas_p0 + canvas_sz;
 
-    // Catch pointer interactions over the canvas region
-    let btn_flags = ButtonFlags::MOUSE_BUTTON_LEFT
-        | ButtonFlags::MOUSE_BUTTON_RIGHT
-        | ButtonFlags::MOUSE_BUTTON_MIDDLE;
-    let _ = invisible_button(ctx, "##DrawingCanvas", canvas_sz, btn_flags);
+    // Catch pointer interactions over the canvas region.
+    // `invisible_button` only tracks a single mouse button from `flags`
+    // (prioritizing Right > Middle > Left), so bind Left via `invisible_button`
+    // and manage Right/Middle panning activation explicitly below.
+    let _ = invisible_button(ctx, "##DrawingCanvas", canvas_sz, ButtonFlags::MOUSE_BUTTON_LEFT);
+    let canvas_id = ctx.last_item_data.id;
     let is_hovered = ctx.is_item_hovered(HoveredFlags::NONE);
+
+    if !ctx.is_item_active() && is_hovered {
+        if ctx.io.mouse_clicked[MouseButton::Right.index()] {
+            ctx.set_active_id(canvas_id, ctx.current_window_idx);
+            ctx.active_id_mouse_button = Some(MouseButton::Right);
+        } else if ctx.io.mouse_clicked[MouseButton::Middle.index()] {
+            ctx.set_active_id(canvas_id, ctx.current_window_idx);
+            ctx.active_id_mouse_button = Some(MouseButton::Middle);
+        }
+    } else if ctx.active_id == canvas_id {
+        if let Some(btn @ (MouseButton::Right | MouseButton::Middle)) = ctx.active_id_mouse_button
+        {
+            ctx.keep_alive_id(canvas_id);
+            if ctx.io.mouse_released[btn.index()] || !ctx.io.mouse_down[btn.index()] {
+                ctx.clear_active_id();
+            }
+        }
+    }
+
     let is_active = ctx.is_item_active();
 
     let mouse_pos = ctx.io.mouse_pos;
@@ -1962,7 +1982,8 @@ pub fn show_drawing_canvas_demo(ctx: &mut Context, state: &mut CanvasDemoState) 
     let left_clicked = ctx.io.mouse_clicked[MouseButton::Left.index()];
     let left_released = ctx.io.mouse_released[MouseButton::Left.index()];
 
-    if mouse_valid && !state.adding_line && is_active && (left_clicked || left_down) {
+    let left_active = is_active && ctx.active_id_mouse_button == Some(MouseButton::Left);
+    if mouse_valid && !state.adding_line && left_active && (left_clicked || left_down) {
         state.active_stroke.clear();
         state.active_stroke.push(mouse_world);
         if state.active_tool != CanvasTool::FreehandLine {
@@ -2721,7 +2742,10 @@ mod tests {
         let split_stats = state.last_primitives_stats;
         assert!(split_stats.vertices > 100);
         assert!(split_stats.indices > 150);
-        assert!(split_stats.commands >= 1);
+        // `DrawListSplitter::merge` batches adjacent same-state commands into
+        // the window's existing draw command, so `split_stats.commands` (delta)
+        // may be 0 even when geometry was merged into a live command.
+        assert!(!ctx.draw_lists[dl_idx].cmd_buffer.is_empty());
         assert_draw_list_indices_valid(&ctx.draw_lists[dl_idx]);
         assert!(state.animation_time > 0.0);
 

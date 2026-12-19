@@ -61,7 +61,7 @@ const LUMA_G: f32 = 0.7152;
 const LUMA_B: f32 = 0.0722;
 
 /// Luminance offset in the WCAG 2.1 contrast formula.
-const WCAG_LUMA_OFFSET: f32 = 0.05;
+const WCAG_LUMA_OFFSET: f64 = 0.05;
 
 /// Default hue spread (in degrees) for [`HarmonyMode::Analogous`].
 pub const DEFAULT_ANALOGOUS_SPREAD_DEG: f32 = 30.0;
@@ -1108,11 +1108,11 @@ pub fn relative_luminance_u32(c: u32) -> f32 {
 /// The result is symmetric and always lies in `[1.0, 21.0]`.
 #[inline]
 pub fn wcag_contrast_ratio_luminance(l1: f32, l2: f32) -> f32 {
-    let a = clamp_unit(l1);
-    let b = clamp_unit(l2);
+    let a = clamp_unit(l1) as f64;
+    let b = clamp_unit(l2) as f64;
     let (lighter, darker) = if a >= b { (a, b) } else { (b, a) };
-    ((lighter + WCAG_LUMA_OFFSET) / (darker + WCAG_LUMA_OFFSET))
-        .clamp(WCAG_MIN_CONTRAST, WCAG_MAX_CONTRAST)
+    let ratio = (lighter + WCAG_LUMA_OFFSET) / (darker + WCAG_LUMA_OFFSET);
+    (ratio as f32).clamp(WCAG_MIN_CONTRAST, WCAG_MAX_CONTRAST)
 }
 
 /// Computes the WCAG 2.1 contrast ratio (`1.0..=21.0`) between two packed
@@ -1492,10 +1492,10 @@ pub fn parse_css_angle_deg(input: &str) -> Result<f32, CssColorError> {
     let lower = s.to_ascii_lowercase();
     let (num_str, scale) = if let Some(rest) = lower.strip_suffix("deg") {
         (rest, 1.0)
-    } else if let Some(rest) = lower.strip_suffix("rad") {
-        (rest, 180.0 / PI)
     } else if let Some(rest) = lower.strip_suffix("grad") {
         (rest, 0.9)
+    } else if let Some(rest) = lower.strip_suffix("rad") {
+        (rest, 180.0 / PI)
     } else if let Some(rest) = lower.strip_suffix("turn") {
         (rest, 360.0)
     } else {

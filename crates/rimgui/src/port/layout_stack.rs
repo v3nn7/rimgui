@@ -2017,9 +2017,9 @@ mod tests {
     #[test]
     fn same_line_wrap_with_context() {
         let mut ctx = test_ctx();
-        ctx.set_next_window_size(Vec2::new(200.0, 200.0), crate::types::Cond::ALWAYS);
         ctx.style.item_spacing = Vec2::new(8.0, 4.0);
         ctx.new_frame();
+        ctx.set_next_window_size(Vec2::new(200.0, 200.0), crate::types::Cond::ALWAYS);
         ctx.begin("WrapCtx");
 
         // Item 1: 80px wide

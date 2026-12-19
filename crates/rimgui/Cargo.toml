@@ -11,3 +11,7 @@ keywords = ["imgui", "gui", "ui", "immediate-mode", "gamedev"]
 categories = ["gui", "game-development"]
 
 [dependencies]
+
+[[bench]]
+name = "frame_bench"
+harness = false

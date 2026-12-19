@@ -24,7 +24,6 @@
 //! - [`verify_atlas_invariants`] — structural, UV, pixel, and contract auditor
 
 use core::fmt;
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::define_flags;
 use crate::draw::{FontAtlas, FontGlyph};
@@ -3343,10 +3342,10 @@ mod tests {
             .map(|i| GlyphBakeInput::solid_alpha(char::from(b'A' + i as u8), 14, 14, 200, -14.0, 15.0))
             .collect();
 
-        // Grow automatically when starting narrow.
+        // Grow automatically when starting narrow and height-capped.
         let grow_cfg = AtlasBuildConfig::default()
             .with_desired_width(32)
-            .with_max_size(256, 256)
+            .with_max_size(256, 128)
             .with_flags(
                 AtlasBuildFlags::SORT_BY_HEIGHT
                     | AtlasBuildFlags::ALLOW_HEIGHT_GROW

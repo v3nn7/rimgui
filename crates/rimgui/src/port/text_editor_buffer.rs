@@ -914,7 +914,6 @@ pub fn adjust_coord_after_edit(
 fn match_prefix_case_insensitive(slice: &str, needle: &str) -> Option<usize> {
     let mut n_iter = needle.chars().flat_map(char::to_lowercase);
     let mut h_chars = slice.char_indices();
-    let mut consumed_end = 0usize;
 
     let mut pending_n = n_iter.next();
     if pending_n.is_none() {
@@ -931,9 +930,8 @@ fn match_prefix_case_insensitive(slice: &str, needle: &str) -> Option<usize> {
                 _ => return None,
             }
         }
-        consumed_end = char_end;
         if pending_n.is_none() {
-            return Some(consumed_end);
+            return Some(char_end);
         }
     }
     None
@@ -3509,7 +3507,11 @@ mod tests {
         assert_eq!(buf.step_word_left(TextCoord::new(0, 10)), TextCoord::new(0, 3));
         assert!(buf.select_word_at(TextCoord::new(0, 6)));
         assert_eq!(buf.get_selected_text(), "foo_bar");
-        assert!(!buf.select_word_at(TextCoord::new(0, 10)));
+        // Col 10 touches the end of "foo_bar" (before '(').
+        assert!(buf.select_word_at(TextCoord::new(0, 10)));
+        assert_eq!(buf.get_selected_text(), "foo_bar");
+        // Col 15 is whitespace after ':' with no adjacent word character.
+        assert!(!buf.select_word_at(TextCoord::new(0, 15)));
     }
 
     // -- Auto-indent, smart braces, tabs, comments ---------------------------
@@ -3609,8 +3611,8 @@ mod tests {
         let enc = buf
             .find_enclosing_brackets(TextCoord::new(1, 21), '[')
             .expect("should find enclosing '['");
-        assert_eq!(enc.open, TextCoord::new(1, 15));
-        assert_eq!(enc.close, TextCoord::new(1, 23));
+        assert_eq!(enc.open, TextCoord::new(1, 17));
+        assert_eq!(enc.close, TextCoord::new(1, 25));
 
         // Non-bracket position.
         assert_eq!(

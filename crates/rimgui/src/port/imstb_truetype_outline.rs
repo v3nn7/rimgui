@@ -1480,8 +1480,8 @@ pub fn raw_points_to_outline_vertices(
         let last = slice[slice.len() - 1];
         let first = slice[0];
         let mut was_off = false;
-        let mut sx: i32;
-        let mut sy: i32;
+        let sx: i32;
+        let sy: i32;
         let mut cx: i32 = 0;
         let mut cy: i32 = 0;
         let mut ends_at_start = false;

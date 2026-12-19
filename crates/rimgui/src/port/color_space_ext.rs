@@ -2741,10 +2741,9 @@ mod tests {
         }
 
         // McCamy CCT estimator roundtrips Kim (2002) Planckian locus closely.
+        // Use peak-normalized kelvin_to_srgb so low-CCT colors don't clip R > 1.0.
         for &t in &[2700.0_f32, 3200.0, 4000.0, 5000.0, 6504.0, 8000.0, 10_000.0] {
-            let (x, y) = kelvin_to_xy(t);
-            let xyz = Xyz::from_xyy(x, y, 1.0);
-            let est = estimate_cct_mccamy(xyz_to_srgb(xyz)).expect("CCT should be defined");
+            let est = estimate_cct_mccamy(kelvin_to_srgb(t)).expect("CCT should be defined");
             assert!(
                 (est - t).abs() <= 250.0,
                 "McCamy CCT mismatch at {t}K: estimated {est}K"

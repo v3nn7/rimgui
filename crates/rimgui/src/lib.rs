@@ -1,17 +1,27 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 v3nn7
 
+pub mod a11y;
 pub mod builtin_font;
 pub mod context;
 pub mod demo;
+pub mod docking_core;
 pub mod draw;
 pub mod engine;
+pub mod input_text_ext;
+pub mod integration_gallery;
 pub mod internal;
 pub mod metrics;
+pub mod nav_controller;
+pub mod popup_core;
 pub mod port;
+pub mod scroll_core;
 pub mod tables;
 pub mod tabs_menus;
+pub mod ttf_core;
 pub mod types;
+pub mod ui;
+pub mod viewport_core;
 pub mod widgets;
 
 pub use builtin_font::{BuiltinFontTexture, build_builtin_font_atlas};
@@ -46,6 +56,7 @@ pub use types::{
     find_rendered_text_end, hash_data, hash_str, im_col32, im_col32_a, im_col32_b, im_col32_g,
     im_col32_r,
 };
+pub use ui::Ui;
 pub use widgets::{
     align_text_to_frame_padding, arrow_button, begin_combo, begin_combo_ex, begin_item_tooltip,
     begin_list_box, begin_tooltip, bullet_text, button, button_behavior, button_ex, checkbox,
