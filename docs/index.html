@@ -176,7 +176,7 @@
     }
     .btn.primary:hover { filter: brightness(1.07); }
 
-    .mock-editor {
+    .wasm-shell {
       margin: 0 auto;
       border-radius: 14px;
       border: 1px solid var(--border);
@@ -186,10 +186,12 @@
       text-align: left;
     }
 
-    .mock-titlebar {
+    .wasm-toolbar {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
+      gap: 0.65rem;
       padding: 0.65rem 1rem;
       background: #101725;
       border-bottom: 1px solid var(--border);
@@ -197,63 +199,43 @@
       color: var(--muted);
     }
 
-    .dots { display: flex; gap: 0.42rem; }
-    .dots span { width: 10px; height: 10px; border-radius: 50%; background: #2c3b57; }
-    .dots span:nth-child(1) { background: #ef4444; }
-    .dots span:nth-child(2) { background: #f59e0b; }
-    .dots span:nth-child(3) { background: #22c55e; }
-
-    .mock-grid {
-      display: grid;
-      grid-template-columns: 200px 1fr 220px;
-      grid-template-rows: 220px 108px;
-      gap: 6px;
-      padding: 6px;
-      background: #070a11;
-    }
-
-    .pane {
-      border-radius: 8px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-top: 2px solid rgba(56, 189, 248, 0.55);
-      padding: 0.65rem 0.75rem;
-      font-size: 0.78rem;
-      color: var(--muted);
-      overflow: hidden;
-    }
-    .pane h4 {
-      margin: 0 0 0.5rem;
-      font-size: 0.74rem;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--text);
-    }
-    .pane.viewport {
-      position: relative;
+    .wasm-controls {
       display: flex;
       align-items: center;
-      justify-content: center;
-      background: radial-gradient(circle at 50% 45%, #162338, #0c1220 75%);
-      border-top-color: var(--accent);
+      gap: 0.6rem;
     }
-    .pane.bottom { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 
-    .tree-item { padding: 0.16rem 0.35rem; border-radius: 4px; }
-    .tree-item.active { background: rgba(56, 189, 248, 0.18); color: var(--text); }
-
-    .cube-canvas { width: 100%; height: 100%; position: absolute; inset: 0; }
-    .vp-badge {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      padding: 0.2rem 0.5rem;
-      border-radius: 6px;
-      background: rgba(8, 11, 18, 0.72);
+    .wasm-btn {
+      font-family: var(--sans);
+      font-size: 0.76rem;
+      color: var(--text);
+      background: var(--surface-2);
       border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.28rem 0.65rem;
+      cursor: pointer;
+    }
+    .wasm-btn:hover { border-color: var(--accent); }
+    .wasm-btn.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .wasm-status {
       font-family: var(--mono);
-      font-size: 0.7rem;
+      font-size: 0.74rem;
       color: var(--ok);
+    }
+
+    #rimgui-canvas {
+      display: block;
+      width: 100%;
+      height: 580px;
+      outline: none;
+      cursor: default;
+      background: #0c101a;
+      touch-action: none;
     }
 
     section { padding: 3.8rem 0; }
@@ -370,9 +352,7 @@
     footer a { color: var(--accent); text-decoration: none; }
 
     @media (max-width: 760px) {
-      .mock-grid { grid-template-columns: 1fr; grid-template-rows: auto; }
-      .pane.viewport { height: 210px; }
-      .pane.bottom { grid-template-columns: 1fr; }
+      #rimgui-canvas { height: 460px; }
       .nav-links a.hide-sm { display: none; }
     }
   </style>
@@ -412,47 +392,21 @@
         <a class="btn" href="https://docs.rs/rimgui">API Docs</a>
       </div>
 
-      <div class="mock-editor" aria-label="RimGui 3D Editor layout preview">
-        <div class="mock-titlebar">
-          <div class="dots"><span></span><span></span><span></span></div>
-          <span>RimGui 3D Editor Demo — Docking · RTT Viewport · Multi-Viewport · wgpu 30</span>
-          <span>v0.1.1</span>
-        </div>
-        <div class="mock-grid">
-          <div class="pane">
-            <h4>Hierarchy</h4>
-            <div class="tree-item">▾ Main Scene</div>
-            <div class="tree-item active">&nbsp;&nbsp;▸ Hero Cube</div>
-            <div class="tree-item">&nbsp;&nbsp;▸ Directional Light</div>
-            <div class="tree-item">&nbsp;&nbsp;▸ Ground Grid</div>
-            <div class="tree-item">&nbsp;&nbsp;▸ Orbit Camera</div>
+      <div class="wasm-shell" aria-label="Live RimGui WebAssembly demo">
+        <div class="wasm-toolbar">
+          <div style="display:flex;align-items:center;gap:0.75rem;">
+            <span><strong>Live RimGui Demo</strong> — real Rust → WebAssembly + WebGL2</span>
           </div>
-          <div class="pane viewport">
-            <canvas id="cube" class="cube-canvas"></canvas>
-            <div class="vp-badge">0 alloc/frame · 60 FPS</div>
-          </div>
-          <div class="pane">
-            <h4>Inspector</h4>
-            <div>Transform</div>
-            <div style="margin-top:.35rem;font-family:var(--mono);font-size:.73rem;color:#93c5fd;">
-              Pos &nbsp;0.00 &nbsp;0.50 &nbsp;0.00<br />
-              Rot &nbsp;0.0° &nbsp;38.4° &nbsp;0.0°<br />
-              Scl &nbsp;1.00 &nbsp;1.00 &nbsp;1.00
-            </div>
-            <div style="margin-top:.75rem;color:var(--ok);">● Gizmo: Translate</div>
-          </div>
-          <div class="pane bottom">
-            <div>
-              <h4>Asset Browser</h4>
-              <span style="font-family:var(--mono);font-size:.74rem;">mesh_cube.obj · grid.wgsl · segoeui.ttf · icons_sdf</span>
-            </div>
-            <div>
-              <h4>Console &amp; Profiler</h4>
-              <span style="font-family:var(--mono);font-size:.74rem;color:#93c5fd;">[info] RimGui ready — zero heap allocations per frame</span>
-            </div>
+          <div class="wasm-controls">
+            <span class="wasm-status" id="wasm-status">Loading rimgui_demo.wasm…</span>
+            <button class="wasm-btn" type="button" id="toggle-metrics">Metrics Window</button>
           </div>
         </div>
+        <canvas id="rimgui-canvas" tabindex="0"></canvas>
       </div>
+      <p style="margin-top:0.75rem;font-size:0.84rem;color:var(--muted);">
+        Real interactive <code>rimgui::show_demo_window</code> compiled to <strong>450 KB</strong> of pure WebAssembly (no JS dependencies, no <code>wasm-bindgen</code>). Click, drag, scroll, and type directly inside the canvas.
+      </p>
     </section>
 
     <section id="features">
@@ -584,71 +538,244 @@ rimgui-ttf = "0.1.1"
       }
     });
 
-    // Subtle wireframe rotating cube preview with RGB translate gizmo.
-    const canvas = document.getElementById("cube");
-    const ctx = canvas.getContext("2d");
-    const verts = [
-      [-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],
-      [-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]
-    ];
-    const edges = [
-      [0,1],[1,2],[2,3],[3,0],
-      [4,5],[5,6],[6,7],[7,4],
-      [0,4],[1,5],[2,6],[3,7]
-    ];
+    // Real RimGui WebAssembly + WebGL2 renderer (zero JS dependencies).
+    (async function bootRimGuiWasm() {
+      const canvas = document.getElementById("rimgui-canvas");
+      const statusEl = document.getElementById("wasm-status");
+      const metricsBtn = document.getElementById("toggle-metrics");
 
-    function project([x, y, z], a, w, h) {
-      const ca = Math.cos(a), sa = Math.sin(a);
-      const x1 = x * ca - z * sa;
-      const z1 = x * sa + z * ca;
-      const pitch = 0.45, cp = Math.cos(pitch), sp = Math.sin(pitch);
-      const y2 = y * cp - z1 * sp;
-      const z2 = y * sp + z1 * cp + 4.4;
-      const s = Math.min(w, h) * 0.68 / z2;
-      return [w * 0.5 + x1 * s, h * 0.5 - y2 * s];
-    }
-
-    let t = 0;
-    function frame() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = canvas.clientWidth, h = canvas.clientHeight;
-      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
+      const gl = canvas.getContext("webgl2", { antialias: false, alpha: false });
+      if (!gl) {
+        statusEl.style.color = "#fbbf24";
+        statusEl.textContent = "WebGL2 unavailable";
+        return;
       }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
 
-      // Cube wireframe
-      const pts = verts.map(v => project(v, t, w, h));
-      ctx.lineWidth = 1.6;
-      ctx.strokeStyle = "#38bdf8";
-      ctx.beginPath();
-      for (const [i, j] of edges) {
-        ctx.moveTo(pts[i][0], pts[i][1]);
-        ctx.lineTo(pts[j][0], pts[j][1]);
+      let wasm;
+      try {
+        const res = await fetch("./rimgui_demo.wasm");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const bytes = await res.arrayBuffer();
+        const mod = await WebAssembly.instantiate(bytes, {});
+        wasm = mod.instance.exports;
+      } catch (err) {
+        statusEl.style.color = "#f87171";
+        statusEl.textContent = `WASM load failed (${err.message})`;
+        return;
       }
-      ctx.stroke();
 
-      // Translate gizmo axes
-      const o = project([0, 0, 0], t, w, h);
-      const axes = [
-        { p: project([1.45, 0, 0], t, w, h), c: "#ef4444" },
-        { p: project([0, 1.45, 0], t, w, h), c: "#22c55e" },
-        { p: project([0, 0, 1.45], t, w, h), c: "#3b82f6" }
-      ];
-      ctx.lineWidth = 2.2;
-      for (const ax of axes) {
-        ctx.strokeStyle = ax.c;
-        ctx.beginPath();
-        ctx.moveTo(o[0], o[1]);
-        ctx.lineTo(ax.p[0], ax.p[1]);
-        ctx.stroke();
+      const vsSrc = `#version 300 es
+        precision highp float;
+        layout(location = 0) in vec2 a_pos;
+        layout(location = 1) in vec2 a_uv;
+        layout(location = 2) in vec4 a_col;
+        uniform vec2 u_display;
+        out vec2 v_uv;
+        out vec4 v_col;
+        void main() {
+          vec2 ndc = (a_pos / u_display) * 2.0 - 1.0;
+          gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
+          v_uv = a_uv;
+          v_col = a_col;
+        }`;
+      const fsSrc = `#version 300 es
+        precision mediump float;
+        in vec2 v_uv;
+        in vec4 v_col;
+        uniform sampler2D u_tex;
+        out vec4 out_col;
+        void main() {
+          out_col = v_col * texture(u_tex, v_uv);
+        }`;
+
+      function compile(type, src) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          throw new Error(gl.getShaderInfoLog(s) || "shader error");
+        }
+        return s;
       }
-      t += 0.012;
+
+      const prog = gl.createProgram();
+      gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+      gl.linkProgram(prog);
+      const uDisplay = gl.getUniformLocation(prog, "u_display");
+      const uTex = gl.getUniformLocation(prog, "u_tex");
+
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      const STRIDE = 20;
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, STRIDE, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 2, gl.FLOAT, false, STRIDE, 8);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, STRIDE, 16);
+
+      const ebo = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
+
+      let logicalW = Math.max(1, canvas.clientWidth);
+      let logicalH = Math.max(1, canvas.clientHeight);
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      function syncSize() {
+        logicalW = Math.max(1, canvas.clientWidth);
+        logicalH = Math.max(1, canvas.clientHeight);
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const pw = Math.floor(logicalW * dpr);
+        const ph = Math.floor(logicalH * dpr);
+        if (canvas.width !== pw || canvas.height !== ph) {
+          canvas.width = pw;
+          canvas.height = ph;
+        }
+        wasm.rimgui_resize(logicalW, logicalH);
+      }
+
+      wasm.rimgui_init(logicalW, logicalH);
+      syncSize();
+
+      // Upload built-in 5x7 font atlas RGBA8 texture.
+      const fw = wasm.rimgui_font_width();
+      const fh = wasm.rimgui_font_height();
+      const fptr = wasm.rimgui_font_ptr();
+      const fontBytes = new Uint8Array(wasm.memory.buffer, fptr, fw * fh * 4);
+      const fontTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, fontTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fw, fh, 0, gl.RGBA, gl.UNSIGNED_BYTE, fontBytes);
+
+      // Input wiring
+      function pos(e) {
+        const r = canvas.getBoundingClientRect();
+        return [e.clientX - r.left, e.clientY - r.top];
+      }
+      canvas.addEventListener("pointermove", (e) => {
+        const [x, y] = pos(e);
+        wasm.rimgui_mouse_move(x, y);
+      });
+      canvas.addEventListener("pointerdown", (e) => {
+        canvas.focus();
+        const [x, y] = pos(e);
+        wasm.rimgui_mouse_move(x, y);
+        wasm.rimgui_mouse_button(e.button, 1);
+      });
+      window.addEventListener("pointerup", (e) => {
+        wasm.rimgui_mouse_button(e.button, 0);
+      });
+      canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+      canvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const scale = e.deltaMode === 1 ? 1.0 : 1.0 / 40.0;
+        wasm.rimgui_mouse_wheel(-e.deltaX * scale, -e.deltaY * scale);
+      }, { passive: false });
+
+      const KEY_MAP = {
+        Backspace: 1, Delete: 2, Enter: 3, Tab: 4, Escape: 5,
+        ArrowLeft: 6, ArrowRight: 7, ArrowUp: 8, ArrowDown: 9,
+        Home: 10, End: 11,
+      };
+      canvas.addEventListener("keydown", (e) => {
+        const k = KEY_MAP[e.key];
+        if (k) {
+          e.preventDefault();
+          wasm.rimgui_key_event(k, 1);
+        } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+          wasm.rimgui_add_char(e.key.codePointAt(0));
+        }
+      });
+      canvas.addEventListener("keyup", (e) => {
+        const k = KEY_MAP[e.key];
+        if (k) wasm.rimgui_key_event(k, 0);
+      });
+
+      let metricsOpen = false;
+      metricsBtn.addEventListener("click", () => {
+        metricsOpen = !metricsOpen;
+        wasm.rimgui_set_metrics_open(metricsOpen ? 1 : 0);
+        metricsBtn.classList.toggle("active", metricsOpen);
+      });
+
+      window.addEventListener("resize", syncSize);
+
+      statusEl.textContent = "WASM live · 450 KB · 0 JS deps";
+
+      let last = performance.now();
+      function frame(now) {
+        const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000));
+        last = now;
+        syncSize();
+
+        wasm.rimgui_frame(dt);
+
+        const mem = wasm.memory.buffer;
+        const vLen = wasm.rimgui_vertices_len();
+        const iLen = wasm.rimgui_indices_len();
+        const cLen = wasm.rimgui_commands_len();
+        const vPtr = wasm.rimgui_vertices_ptr();
+        const iPtr = wasm.rimgui_indices_ptr();
+        const cPtr = wasm.rimgui_commands_ptr();
+
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.disable(gl.SCISSOR_TEST);
+        gl.clearColor(0.045, 0.058, 0.095, 1.0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+
+        if (vLen > 0 && iLen > 0 && cLen > 0) {
+          const verts = new Uint8Array(mem, vPtr, vLen * STRIDE);
+          const idxs = new Uint32Array(mem, iPtr, iLen);
+          const cmdView = new DataView(mem, cPtr, cLen * 40);
+
+          gl.useProgram(prog);
+          gl.uniform2f(uDisplay, logicalW, logicalH);
+          gl.uniform1i(uTex, 0);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, fontTex);
+
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.enable(gl.SCISSOR_TEST);
+
+          gl.bindVertexArray(vao);
+          gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+          gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STREAM_DRAW);
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
+          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxs, gl.STREAM_DRAW);
+
+          for (let i = 0; i < cLen; i++) {
+            const off = i * 40;
+            const minX = cmdView.getFloat32(off + 0, true);
+            const minY = cmdView.getFloat32(off + 4, true);
+            const maxX = cmdView.getFloat32(off + 8, true);
+            const maxY = cmdView.getFloat32(off + 12, true);
+            const idxOffset = cmdView.getUint32(off + 28, true);
+            const elemCount = cmdView.getUint32(off + 32, true);
+            if (elemCount === 0) continue;
+
+            const sx = Math.max(0, Math.floor(minX * dpr));
+            const sy = Math.max(0, Math.floor(canvas.height - maxY * dpr));
+            const sw = Math.max(0, Math.floor((maxX - minX) * dpr));
+            const sh = Math.max(0, Math.floor((maxY - minY) * dpr));
+            if (sw === 0 || sh === 0) continue;
+
+            gl.scissor(sx, sy, sw, sh);
+            gl.drawElements(gl.TRIANGLES, elemCount, gl.UNSIGNED_INT, idxOffset * 4);
+          }
+          gl.disable(gl.SCISSOR_TEST);
+        }
+
+        requestAnimationFrame(frame);
+      }
       requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
+    })();
   </script>
 </body>
 </html>
