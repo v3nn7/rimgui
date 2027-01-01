@@ -6,7 +6,6 @@
 //! ported 1:1 from Dear ImGui (`ImGuiColorEditFlags_`, `ImGui::ColorTooltip`).
 
 use core::fmt::Write as _;
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::context::Context;
 use crate::define_flags;

@@ -21,7 +21,6 @@
 //! (e.g. `w\u{00A0}domu`, `i\u{00A0}kota`, `z\u{00A0}nami`) stay attached to
 //! the following word.
 
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::context::Context;
 use crate::define_flags;

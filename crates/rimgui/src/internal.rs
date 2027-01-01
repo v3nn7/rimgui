@@ -161,6 +161,9 @@ pub struct Io {
     pub mouse_released: [bool; MouseButton::COUNT],
     pub mouse_double_clicked: [bool; MouseButton::COUNT],
     pub mouse_drag_max_distance_sqr: [f32; MouseButton::COUNT],
+    /// Whether the click that started the current press landed on a RimGui window
+    /// or popup. Presses started over empty space stay owned by the application.
+    pub mouse_down_owned: [bool; MouseButton::COUNT],
     pub mouse_wheel: f32,
     pub mouse_wheel_h: f32,
 
@@ -178,6 +181,11 @@ pub struct Io {
     pub keys_down_prev: [bool; Key::COUNT],
     pub keys_down_duration: [f32; Key::COUNT],
     pub input_queue_characters: Vec<char>,
+
+    /// Spreads conflicting events queued between two frames (such as a press and
+    /// release of the same button) over several frames so none are lost
+    /// (`io.ConfigInputTrickleEventQueue`).
+    pub config_input_trickle_event_queue: bool,
 
     pub app_focused: bool,
     pub want_capture_mouse: bool,
@@ -213,6 +221,7 @@ impl Io {
             mouse_released: [false; MouseButton::COUNT],
             mouse_double_clicked: [false; MouseButton::COUNT],
             mouse_drag_max_distance_sqr: [0.0; MouseButton::COUNT],
+            mouse_down_owned: [false; MouseButton::COUNT],
             mouse_wheel: 0.0,
             mouse_wheel_h: 0.0,
             mouse_double_click_time: 0.30,
@@ -228,6 +237,7 @@ impl Io {
             keys_down_prev: [false; Key::COUNT],
             keys_down_duration: [-1.0; Key::COUNT],
             input_queue_characters: Vec::new(),
+            config_input_trickle_event_queue: true,
             app_focused: true,
             want_capture_mouse: false,
             want_capture_keyboard: false,

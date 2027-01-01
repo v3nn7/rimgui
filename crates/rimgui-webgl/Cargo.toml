@@ -11,4 +11,4 @@ keywords = ["imgui", "gui", "webgl", "webgl2", "wasm"]
 categories = ["gui", "rendering::engine", "wasm"]
 
 [dependencies]
-rimgui = { version = "0.2.0", path = "../rimgui" }
+rimgui = { version = "0.3.0", path = "../rimgui" }

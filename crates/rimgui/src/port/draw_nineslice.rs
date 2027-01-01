@@ -27,7 +27,6 @@
 //! Zero external dependencies, zero `unsafe`, zero `static mut`, and zero
 //! heap allocations per call.
 
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::define_flags;
 use crate::draw::DrawList;

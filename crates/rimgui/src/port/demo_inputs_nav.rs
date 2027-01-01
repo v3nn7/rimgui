@@ -2522,6 +2522,8 @@ mod tests {
     #[test]
     fn multi_frame_mouse_demo_tracks_history_wheel_clicks_and_cursor() {
         let mut ctx = make_ctx();
+        // This test delivers conflicting events within a single frame on purpose.
+        ctx.io.config_input_trickle_event_queue = false;
         let mut state = InputsNavDemoState::new();
         state.mouse_cursor_override = Some(MouseCursor::Hand);
         state.mouse_cursor_override_enabled = true;
@@ -2598,6 +2600,8 @@ mod tests {
     #[test]
     fn multi_frame_event_log_captures_all_categories_and_deduplicates_per_frame() {
         let mut ctx = make_ctx();
+        // This test delivers conflicting events within a single frame on purpose.
+        ctx.io.config_input_trickle_event_queue = false;
         let mut state = InputsNavDemoState::new();
         state.log_mouse_pos = true;
 
@@ -2622,12 +2626,12 @@ mod tests {
         let count_after_f1 = state.event_count();
         assert_eq!(count_after_f1, 5);
 
-        // Frame 2: focus lost event.
+        // Frame 2: losing focus also releases the held button and key.
         ctx.add_focus_event(false);
         run_frame(&mut ctx, &mut state, show_inputs_event_log_demo);
-        assert_eq!(state.event_count(), 6);
+        assert_eq!(state.event_count(), 8);
         assert_eq!(
-            state.event_at(5).map(|e| (e.kind, e.flag)),
+            state.event_at(7).map(|e| (e.kind, e.flag)),
             Some((InputEventKind::Focus, false))
         );
 

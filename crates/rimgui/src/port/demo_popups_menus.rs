@@ -2891,14 +2891,14 @@ mod tests {
         let mut ctx = make_ctx();
         let mut state = PopupsMenusDemoState::new();
 
-        // Frame 1: no modal -> no dim rect in background_draw_list.
+        // Frame 1: no modal -> no dim rect in modal_dim_draw_list.
         run_in_window(&mut ctx, "ModalWin", |c| {
             show_modals_demo(c, &mut state);
         });
-        let bg_vtx_closed = ctx.background_draw_list.vtx_buffer.len();
+        let dim_vtx_closed = ctx.modal_dim_draw_list.vtx_buffer.len();
         assert!(!state.active_modal_detected);
 
-        // Frame 2: open Delete modal -> background_draw_list gets fullscreen dim quad!
+        // Frame 2: open Delete modal -> modal_dim_draw_list gets fullscreen dim quad!
         state.modal_custom_pos_enabled = true;
         state.modal_custom_pos = [640.0, 360.0];
         state.modal_dim_alpha = 0.72;
@@ -2908,8 +2908,8 @@ mod tests {
         });
         assert!(state.active_modal_detected);
         assert!(
-            ctx.background_draw_list.vtx_buffer.len() > bg_vtx_closed,
-            "open modal must emit dimmed backdrop quad on background_draw_list"
+            ctx.modal_dim_draw_list.vtx_buffer.len() > dim_vtx_closed,
+            "open modal must emit dimmed backdrop quad on modal_dim_draw_list"
         );
 
         // Verify modal window flag helper.

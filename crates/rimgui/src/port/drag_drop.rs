@@ -14,7 +14,6 @@
 //!   fixed-capacity [`StackFmt`].
 
 use core::fmt::Write as _;
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::context::Context;
 use crate::define_flags;
@@ -1070,6 +1069,12 @@ mod tests {
         ctx.io.display_size = Vec2::new(400.0, 300.0);
         let mut dd = DragDropContext::new();
         let text_bb = Rect::from_pos_size(Vec2::new(20.0, 30.0), Vec2::new(80.0, 20.0));
+
+        // Warmup: the window must exist before a press on it can be owned by the UI.
+        ctx.new_frame();
+        setup_window(&mut ctx);
+        ctx.end();
+        ctx.end_frame();
 
         // Frame 1: click on null-ID item.
         ctx.add_mouse_pos_event(30.0, 40.0);

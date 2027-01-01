@@ -5,7 +5,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use rimgui::{
-    Context, DemoWindowState, InputTextFlags, MetricsWindowState, SliderFlags, Vec2, WindowFlags,
+    Context, DemoWindowState, InputTextFlags, MetricsWindowState, MouseButton, SliderFlags, Vec2, WindowFlags,
     begin_combo, drag_float, drag_int, end_combo, input_text, input_text_ex, selectable,
     show_demo_window, show_metrics_window, slider_float, slider_int, slider_scalar_f32, text,
 };
@@ -154,4 +154,42 @@ fn demo_window_performs_zero_heap_allocations_after_warmup() {
         reallocs, 0,
         "Expected 0 heap reallocations after warmup, observed {reallocs}"
     );
+
+    typing_performs_zero_heap_allocations();
+}
+
+/// Called from the test above because the allocation counters are global.
+fn typing_performs_zero_heap_allocations() {
+    let mut ctx = Context::new();
+    ctx.io.display_size = Vec2::new(640.0, 480.0);
+    let mut buf = String::with_capacity(256);
+    let frame = |ctx: &mut Context, buf: &mut String| {
+        ctx.new_frame();
+        ctx.begin("Typing");
+        input_text(ctx, "##field", buf, 200);
+        let c = (ctx.get_item_rect_min() + ctx.get_item_rect_max()) * 0.5;
+        ctx.end();
+        ctx.render();
+        c
+    };
+    let c = frame(&mut ctx, &mut buf);
+    ctx.add_mouse_pos_event(c.x, c.y);
+    ctx.add_mouse_button_event(MouseButton::Left, true);
+    for _ in 0..40 {
+        ctx.add_input_character('ż');
+        frame(&mut ctx, &mut buf);
+    }
+    buf.clear();
+
+    ALLOC_COUNT.store(0, Ordering::SeqCst);
+    REALLOC_COUNT.store(0, Ordering::SeqCst);
+    TRACKING.store(true, Ordering::SeqCst);
+    for _ in 0..30 {
+        ctx.add_input_character('ż');
+        frame(&mut ctx, &mut buf);
+    }
+    TRACKING.store(false, Ordering::SeqCst);
+    assert_eq!(buf.chars().count(), 30);
+    assert_eq!(ALLOC_COUNT.load(Ordering::SeqCst), 0, "typing must not allocate");
+    assert_eq!(REALLOC_COUNT.load(Ordering::SeqCst), 0, "typing must not reallocate");
 }

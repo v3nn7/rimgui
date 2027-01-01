@@ -18,7 +18,6 @@
 //! `Vec<ListClipperRange>` allocation intact via `clear()`, avoiding heap
 //! allocations in hot loops after warmup.
 
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::context::Context;
 use crate::define_flags;

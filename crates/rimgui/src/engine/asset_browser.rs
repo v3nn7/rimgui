@@ -102,7 +102,7 @@ impl AssetKind {
 }
 
 /// Metadata for a single entry in the Asset Browser.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AssetEntry {
     pub id: u32,
     pub name: String,
@@ -110,6 +110,10 @@ pub struct AssetEntry {
     pub kind: AssetKind,
     pub size_kb: u32,
     pub tex_id: u64,
+    /// Top-left texture coordinate of the thumbnail within `tex_id`.
+    pub uv0: Vec2,
+    /// Bottom-right texture coordinate of the thumbnail within `tex_id`.
+    pub uv1: Vec2,
 }
 
 impl AssetEntry {
@@ -128,7 +132,16 @@ impl AssetEntry {
             kind,
             size_kb,
             tex_id,
+            uv0: Vec2::ZERO,
+            uv1: Vec2::ONE,
         }
+    }
+
+    /// Uses only part of a texture, such as one atlas tile, as the thumbnail.
+    pub fn set_thumbnail(&mut self, tex_id: u64, uv0: Vec2, uv1: Vec2) {
+        self.tex_id = tex_id;
+        self.uv0 = uv0;
+        self.uv1 = uv1;
     }
 }
 
@@ -682,8 +695,8 @@ fn draw_list_view(
                 dl.prim_rect_uv(
                     swatch_bb.min,
                     swatch_bb.max,
-                    Vec2::ZERO,
-                    Vec2::ONE,
+                    entry.uv0,
+                    entry.uv1,
                     IM_COL32_WHITE,
                 );
                 dl.pop_texture_id();
@@ -767,7 +780,7 @@ fn draw_thumbnail(dl: &mut DrawList, bb: Rect, entry: &AssetEntry) {
     if entry.tex_id != 0 {
         dl.push_texture_id(entry.tex_id);
         dl.prim_reserve(6, 4);
-        dl.prim_rect_uv(bb.min, bb.max, Vec2::ZERO, Vec2::ONE, IM_COL32_WHITE);
+        dl.prim_rect_uv(bb.min, bb.max, entry.uv0, entry.uv1, IM_COL32_WHITE);
         dl.pop_texture_id();
         dl.add_rect_ex(
             bb.min,
@@ -1114,5 +1127,18 @@ mod tests {
         assert_eq!(clicked, Some(expected_id));
         assert_eq!(state.selected_id, Some(expected_id));
         assert_eq!(state.selected_entry().map(|e| e.id), Some(expected_id));
+    }
+
+    #[test]
+    fn thumbnail_draws_only_its_atlas_tile() {
+        let mut entry = AssetEntry::new(1, "cube", "cube.glb", AssetKind::Mesh, 1, 0);
+        let (uv0, uv1) = (Vec2::new(0.25, 0.5), Vec2::new(0.5, 0.75));
+        entry.set_thumbnail(9, uv0, uv1);
+        let mut dl = DrawList::new();
+        dl.reset_for_new_frame();
+        draw_thumbnail(&mut dl, Rect::from_coords(0.0, 0.0, 32.0, 32.0), &entry);
+        let has = |uv: Vec2| dl.vtx_buffer.iter().any(|v| v.uv == [uv.x, uv.y]);
+        assert!(has(uv0) && has(uv1));
+        assert!(!has(Vec2::ONE));
     }
 }

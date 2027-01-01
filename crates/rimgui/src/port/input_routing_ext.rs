@@ -9,7 +9,7 @@
 //! state, and zero per-frame heap allocations after warmup.
 
 use core::fmt;
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
+use core::ops::BitOr;
 
 use crate::define_flags;
 use crate::types::{Id, Key};

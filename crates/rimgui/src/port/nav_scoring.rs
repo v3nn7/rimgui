@@ -17,7 +17,6 @@
 //! Coordinate convention matches Dear ImGui (`+X` right, `+Y` down).
 //! Zero heap allocations, zero external dependencies, zero `unsafe`.
 
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::define_flags;
 use crate::types::{Direction, Id, ItemFlags, Rect, Vec2, WindowIdx};

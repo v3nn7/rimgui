@@ -171,10 +171,12 @@ impl WinitPlatform {
             }
             WindowEvent::ModifiersChanged(mods) => {
                 let s = mods.state();
-                ctx.io.key_ctrl = s.control_key();
-                ctx.io.key_shift = s.shift_key();
-                ctx.io.key_alt = s.alt_key();
-                ctx.io.key_super = s.super_key();
+                ctx.add_modifiers_event(
+                    s.control_key(),
+                    s.shift_key(),
+                    s.alt_key(),
+                    s.super_key(),
+                );
             }
             _ => {}
         }

@@ -6,7 +6,6 @@
 //!
 //! Pure safe Rust with zero external dependencies and zero raw pointers.
 
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::define_flags;
 use crate::internal::Io;

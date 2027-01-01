@@ -13,7 +13,7 @@ You need a recent stable Rust toolchain supporting **Edition 2024**.
 cargo check --workspace
 
 # Run core verification tests
-cargo test -p rimgui --test spdx_headers --test zero_alloc --test scroll_repro --test visual_snapshot
+cargo test -p rimgui
 
 # Run wgpu backend unit + offscreen GPU tests
 cargo test -p rimgui-wgpu

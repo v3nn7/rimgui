@@ -16,7 +16,6 @@
 //!   `japanese`, `chinese_simplified`, `chinese_full`, and `thai`.
 
 use core::fmt;
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::define_flags;
 use crate::types::Vec2;

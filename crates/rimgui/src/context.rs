@@ -80,11 +80,15 @@ pub struct Context {
 
     pub deactivated_item_data_id: Id,
     pub deactivated_item_data_has_been_edited: bool,
+    /// Last frame on which the deactivation is still reported.
+    pub(crate) deactivated_item_data_elapse_frame: i32,
 
     // InputText cursor, selection anchor & reusable clipboard buffer (zero heap alloc after warmup)
     pub input_text_id: Id,
     pub input_text_cursor: usize,
     pub input_text_select_start: usize,
+    /// Horizontal scroll of the active single-line text input, in pixels.
+    pub input_text_scroll_x: f32,
     pub clipboard_text: String,
     pub clipboard_dirty: bool,
 
@@ -128,6 +132,9 @@ pub struct Context {
     pub draw_lists: Vec<DrawList>,
     pub background_draw_list: DrawList,
     pub foreground_draw_list: DrawList,
+    /// Backdrop of the topmost modal, rendered right below `modal_dim_window_idx`.
+    pub modal_dim_draw_list: DrawList,
+    modal_dim_window_idx: WindowIdx,
 
     // Merged flat draw output buffers (reused across frames)
     merged_vertices: Vec<Vertex>,
@@ -196,9 +203,11 @@ impl Context {
             active_id_has_been_edited_before: false,
             deactivated_item_data_id: Id::INVALID,
             deactivated_item_data_has_been_edited: false,
+            deactivated_item_data_elapse_frame: 0,
             input_text_id: Id::INVALID,
             input_text_cursor: 0,
             input_text_select_start: 0,
+            input_text_scroll_x: 0.0,
             clipboard_text: String::new(),
             clipboard_dirty: false,
             last_item_data: LastItemData::default(),
@@ -226,6 +235,8 @@ impl Context {
             draw_lists: Vec::new(),
             background_draw_list: DrawList::new(),
             foreground_draw_list: DrawList::new(),
+            modal_dim_draw_list: DrawList::new(),
+            modal_dim_window_idx: WindowIdx::INVALID,
             merged_vertices: Vec::new(),
             merged_indices: Vec::new(),
             merged_commands: Vec::new(),
@@ -266,6 +277,46 @@ impl Context {
         self.push_input_event(InputEventData::Key { key, down });
     }
 
+    /// Queues whatever key events are needed to reach an absolute modifier state.
+    ///
+    /// For platforms that report modifiers separately from keys. Use this instead
+    /// of writing `io.key_*` directly, so that modifiers stay ordered relative to
+    /// the key events queued around them.
+    pub fn add_modifiers_event(&mut self, ctrl: bool, shift: bool, alt: bool, super_: bool) {
+        for (left, right, down) in [
+            (Key::LeftCtrl, Key::RightCtrl, ctrl),
+            (Key::LeftShift, Key::RightShift, shift),
+            (Key::LeftAlt, Key::RightAlt, alt),
+            (Key::LeftSuper, Key::RightSuper, super_),
+        ] {
+            let left_down = self.key_down_after_queue(left);
+            let right_down = self.key_down_after_queue(right);
+            if down && !left_down && !right_down {
+                self.add_key_event(left, true);
+            } else if !down {
+                if left_down {
+                    self.add_key_event(left, false);
+                }
+                if right_down {
+                    self.add_key_event(right, false);
+                }
+            }
+        }
+    }
+
+    /// State `key` will have once every queued event has been applied.
+    fn key_down_after_queue(&self, key: Key) -> bool {
+        self.input_events_queue
+            .iter()
+            .rev()
+            .find_map(|ev| match ev.data {
+                InputEventData::Key { key: k, down } if k == key => Some(down),
+                InputEventData::Focus { focused: false } => Some(false),
+                _ => None,
+            })
+            .unwrap_or(self.io.keys_down[key.index()])
+    }
+
     #[inline]
     pub fn add_input_character(&mut self, ch: char) {
         self.push_input_event(InputEventData::Text { ch });
@@ -291,58 +342,136 @@ impl Context {
         self.clipboard_text.as_str()
     }
 
+    /// Returns `true` while queued input is waiting for a later frame.
+    ///
+    /// Applications that only redraw on demand should request another frame
+    /// while this is set, so that every trickled event gets processed.
+    #[inline]
+    pub fn has_pending_input_events(&self) -> bool {
+        !self.input_events_queue.is_empty()
+    }
+
     fn update_input_events(&mut self) {
         // Save previous states.
-        let prev_mouse_down = self.io.mouse_down;
+        let mut prev_mouse_down = self.io.mouse_down;
         self.io.keys_down_prev = self.io.keys_down;
         self.io.mouse_wheel = 0.0;
         self.io.mouse_wheel_h = 0.0;
 
-        // Drain queued events (preserving capacity).
+        // Apply queued events (preserving capacity). With trickling enabled, stop
+        // at the first event that would hide or misplace an earlier one. Unlike
+        // Dear ImGui this only splits genuinely conflicting pairs, because hover
+        // and wheel targets are resolved after the whole batch is applied.
+        let trickle = self.io.config_input_trickle_event_queue;
+        let mut mouse_wheeled = false;
+        let mut buttons_changed = [false; MouseButton::COUNT];
+        let mut keys_changed = [false; Key::COUNT];
+        let mut edit_key_pressed = false;
+        let mut text_inputted = false;
+        let mut focus_lost = false;
+
         let mut events = core::mem::take(&mut self.input_events_queue);
-        for ev in events.drain(..) {
+        let mut processed = 0;
+        for ev in &events {
+            let any_button_changed = buttons_changed.contains(&true);
             match ev.data {
                 InputEventData::MousePos { pos } => {
-                    self.io.mouse_pos = pos;
+                    if pos != self.io.mouse_pos {
+                        // Clicks and wheel steps belong to the position they
+                        // happened at.
+                        if trickle && (any_button_changed || mouse_wheeled) {
+                            break;
+                        }
+                        self.io.mouse_pos = pos;
+                    }
                 }
                 InputEventData::MouseWheel { wheel_x, wheel_y } => {
+                    if trickle && any_button_changed {
+                        break;
+                    }
                     self.io.mouse_wheel_h += wheel_x;
                     self.io.mouse_wheel += wheel_y;
+                    mouse_wheeled = true;
                 }
                 InputEventData::MouseButton { button, down } => {
-                    self.io.mouse_down[button.index()] = down;
+                    let i = button.index();
+                    if self.io.mouse_down[i] != down {
+                        if trickle && (buttons_changed[i] || mouse_wheeled) {
+                            break;
+                        }
+                        self.io.mouse_down[i] = down;
+                        buttons_changed[i] = true;
+                    }
                 }
                 InputEventData::Key { key, down } => {
-                    self.io.keys_down[key.index()] = down;
+                    let i = key.index();
+                    if self.io.keys_down[i] != down {
+                        let edits_text = down && is_text_editing_key(key);
+                        if trickle
+                            && (keys_changed[i]
+                                // Click then Ctrl is not a Ctrl+click.
+                                || (any_button_changed && is_modifier_key(key))
+                                || (text_inputted && edits_text))
+                        {
+                            break;
+                        }
+                        self.io.keys_down[i] = down;
+                        keys_changed[i] = true;
+                        edit_key_pressed |= edits_text;
+                    }
+                    let held = |a: Key, b: Key| {
+                        self.io.keys_down[a.index()] || self.io.keys_down[b.index()]
+                    };
                     match key {
                         Key::LeftCtrl | Key::RightCtrl => {
-                            self.io.key_ctrl = self.io.keys_down[Key::LeftCtrl.index()]
-                                || self.io.keys_down[Key::RightCtrl.index()];
+                            self.io.key_ctrl = held(Key::LeftCtrl, Key::RightCtrl);
                         }
                         Key::LeftShift | Key::RightShift => {
-                            self.io.key_shift = self.io.keys_down[Key::LeftShift.index()]
-                                || self.io.keys_down[Key::RightShift.index()];
+                            self.io.key_shift = held(Key::LeftShift, Key::RightShift);
                         }
                         Key::LeftAlt | Key::RightAlt => {
-                            self.io.key_alt = self.io.keys_down[Key::LeftAlt.index()]
-                                || self.io.keys_down[Key::RightAlt.index()];
+                            self.io.key_alt = held(Key::LeftAlt, Key::RightAlt);
                         }
                         Key::LeftSuper | Key::RightSuper => {
-                            self.io.key_super = self.io.keys_down[Key::LeftSuper.index()]
-                                || self.io.keys_down[Key::RightSuper.index()];
+                            self.io.key_super = held(Key::LeftSuper, Key::RightSuper);
                         }
                         _ => {}
                     }
                 }
                 InputEventData::Text { ch } => {
+                    // Widgets apply editing keys before typed characters.
+                    if trickle && edit_key_pressed {
+                        break;
+                    }
                     self.io.input_queue_characters.push(ch);
+                    text_inputted = true;
                 }
                 InputEventData::Focus { focused } => {
                     self.io.app_focused = focused;
+                    focus_lost = !focused;
                 }
             }
+            processed += 1;
         }
+        events.drain(..processed);
         self.input_events_queue = events;
+
+        // The release events of anything held during Alt+Tab go to another
+        // application, so drop all held input when focus is lost.
+        if focus_lost {
+            self.io.keys_down = [false; Key::COUNT];
+            self.io.key_ctrl = false;
+            self.io.key_shift = false;
+            self.io.key_alt = false;
+            self.io.key_super = false;
+            self.io.mouse_down = [false; MouseButton::COUNT];
+            self.io.clear_input_characters();
+            prev_mouse_down = [false; MouseButton::COUNT];
+            // Cancel (rather than complete) a press in progress.
+            if self.active_id.is_valid() && self.active_id_source == ActiveIdSource::Mouse {
+                self.clear_active_id();
+            }
+        }
 
         // Compute mouse delta.
         if self.io.is_mouse_pos_valid(self.io.mouse_pos)
@@ -459,8 +588,10 @@ impl Context {
         self.active_id_previous_frame_window_idx = self.active_id_window_idx;
         self.active_id_is_just_activated = false;
         self.active_id_has_been_edited_this_frame = false;
-        self.deactivated_item_data_id = Id::INVALID;
-        self.deactivated_item_data_has_been_edited = false;
+        if self.deactivated_item_data_elapse_frame < self.frame_count {
+            self.deactivated_item_data_id = Id::INVALID;
+            self.deactivated_item_data_has_been_edited = false;
+        }
 
         if self.active_id.is_valid() && self.active_id_is_alive != self.active_id {
             self.clear_active_id();
@@ -515,6 +646,13 @@ impl Context {
         self.foreground_draw_list.tex_uv_white_pixel = wp_uv;
         self.foreground_draw_list.clip_rect_fullscreen = fs_rect;
         self.foreground_draw_list.reset_for_new_frame();
+
+        self.modal_dim_draw_list.flags = dl_flags;
+        self.modal_dim_draw_list.tex_id_white_pixel = wp_id;
+        self.modal_dim_draw_list.tex_uv_white_pixel = wp_uv;
+        self.modal_dim_draw_list.clip_rect_fullscreen = fs_rect;
+        self.modal_dim_draw_list.reset_for_new_frame();
+        self.modal_dim_window_idx = WindowIdx::INVALID;
 
         // Update window hover & Z-order capture flags from last frame's rects.
         self.update_hovered_window_and_capture_flags();
@@ -576,27 +714,53 @@ impl Context {
         self.hovered_window_under_moving_window_idx = WindowIdx::INVALID;
 
         if mouse_valid {
+            let modal_idx = self.topmost_modal_window();
             // Iterate back-to-front reversed (frontmost first) for exact Z-order hit test.
             for &idx in self.windows_focus_order.iter().rev() {
                 let win = &self.windows[idx.as_usize()];
-                if !win.was_active || win.hidden {
-                    continue;
-                }
-                if win.flags.contains(WindowFlags::NO_MOUSE_INPUTS) {
-                    continue;
-                }
-                if win.outer_rect_clipped.contains(mouse_pos) {
-                    if self.moving_window_idx == idx {
-                        self.hovered_window_under_moving_window_idx = idx;
-                    }
+                if win.was_active
+                    && !win.hidden
+                    && !win.flags.contains(WindowFlags::NO_MOUSE_INPUTS)
+                    && win.outer_rect_clipped.contains(mouse_pos)
+                {
                     if !self.hovered_window_idx.is_valid() {
                         self.hovered_window_idx = idx;
                     }
                     if self.moving_window_idx != idx {
+                        self.hovered_window_under_moving_window_idx = idx;
                         break;
                     }
                 }
+                // Nothing behind an open modal can be hovered.
+                if modal_idx == Some(idx) {
+                    break;
+                }
             }
+        }
+
+        // A press belongs to whatever was under the cursor when it started. While
+        // the application owns it (e.g. a camera drag), windows ignore the mouse.
+        let any_popup = self.any_popup_window_active();
+        let mut any_down = false;
+        let mut earliest: Option<usize> = None;
+        for i in 0..MouseButton::COUNT {
+            if self.io.mouse_clicked[i] {
+                self.io.mouse_down_owned[i] = self.hovered_window_idx.is_valid() || any_popup;
+            }
+            any_down |= self.io.mouse_down[i];
+            if (self.io.mouse_down[i] || self.io.mouse_released[i])
+                && earliest
+                    .is_none_or(|e| self.io.mouse_clicked_time[i] < self.io.mouse_clicked_time[e])
+            {
+                earliest = Some(i);
+            }
+        }
+        // An active item means a widget already claimed the press.
+        let mouse_avail =
+            self.active_id.is_valid() || earliest.is_none_or(|i| self.io.mouse_down_owned[i]);
+        if !mouse_avail {
+            self.hovered_window_idx = WindowIdx::INVALID;
+            self.hovered_window_under_moving_window_idx = WindowIdx::INVALID;
         }
 
         // Bring clicked window to front on left/right/middle click.
@@ -612,13 +776,33 @@ impl Context {
         }
 
         // Update IO capture flags.
-        self.io.want_capture_mouse = self.hovered_window_idx.is_valid()
+        self.io.want_capture_mouse = (mouse_avail
+            && (self.hovered_window_idx.is_valid() || any_down))
+            || any_popup
             || self.active_id.is_valid()
             || self.moving_window_idx.is_valid();
-        self.io.want_capture_keyboard = self.active_id.is_valid()
-            && self.active_id_source == ActiveIdSource::Keyboard;
+        self.io.want_capture_keyboard =
+            self.active_id.is_valid() || self.topmost_modal_window().is_some();
         self.io.want_text_input =
             self.input_text_id.is_valid() && self.active_id == self.input_text_id;
+    }
+
+    /// Window of the topmost open popup that satisfies `pred` and was submitted
+    /// last frame (popups whose owner stopped being submitted are ignored).
+    fn find_open_popup_window(&self, pred: impl Fn(&Window) -> bool) -> Option<WindowIdx> {
+        self.open_popup_stack.iter().rev().find_map(|id| {
+            let idx = *self.windows_by_id.get(id)?;
+            let win = &self.windows[idx.as_usize()];
+            (win.was_active && pred(win)).then_some(idx)
+        })
+    }
+
+    fn topmost_modal_window(&self) -> Option<WindowIdx> {
+        self.find_open_popup_window(|w| w.flags.contains(WindowFlags::MODAL))
+    }
+
+    fn any_popup_window_active(&self) -> bool {
+        self.find_open_popup_window(|_| true).is_some()
     }
 
     /// Walks up `parent_window_idx` from `hovered_window_idx` to find the nearest
@@ -708,13 +892,6 @@ impl Context {
         // Clear mouse wheel / text input queue at frame end.
         self.io.clear_input_characters();
 
-        // Update deactivation tracking for next frame.
-        if self.active_id.is_valid() && self.active_id_is_alive != self.active_id {
-            self.deactivated_item_data_id = self.active_id;
-            self.deactivated_item_data_has_been_edited = self.active_id_has_been_edited_before
-                || self.active_id_has_been_edited_this_frame;
-        }
-
         if self.nav_tab_request == 1 && self.nav_select_next {
             // Wrap forward past the last item cleanly to the first item next frame.
             self.nav_id = Id::INVALID;
@@ -749,6 +926,14 @@ impl Context {
             let win = &self.windows[widx.as_usize()];
             if !win.active || win.hidden {
                 continue;
+            }
+            if widx == self.modal_dim_window_idx {
+                Self::append_draw_list(
+                    &self.modal_dim_draw_list,
+                    &mut self.merged_vertices,
+                    &mut self.merged_indices,
+                    &mut self.merged_commands,
+                );
             }
             let dl = &self.draw_lists[win.draw_list_idx];
             Self::append_draw_list(
@@ -836,12 +1021,18 @@ impl Context {
         }
     }
 
+    /// Moves the root window of `idx` and all of its children to the front,
+    /// keeping their relative order.
     pub fn bring_window_to_display_front(&mut self, idx: WindowIdx) {
-        if let Some(pos) = self.windows_focus_order.iter().position(|&w| w == idx) {
-            let last = self.windows_focus_order.len() - 1;
-            if pos != last {
-                let item = self.windows_focus_order.remove(pos);
-                self.windows_focus_order.push(item);
+        let root = self.windows[idx.as_usize()].root_window_idx;
+        let mut pos = 0;
+        for _ in 0..self.windows_focus_order.len() {
+            let w = self.windows_focus_order[pos];
+            if self.windows[w.as_usize()].root_window_idx == root {
+                self.windows_focus_order.remove(pos);
+                self.windows_focus_order.push(w);
+            } else {
+                pos += 1;
             }
         }
     }
@@ -999,6 +1190,11 @@ impl Context {
 
         let (idx, just_created) = self.find_or_create_window_by_id(id, name, flags);
         let parent_idx = self.current_window_idx;
+        let parent_root_idx = if parent_idx.is_valid() {
+            self.windows[parent_idx.as_usize()].root_window_idx
+        } else {
+            WindowIdx::INVALID
+        };
 
         let font_size = self.fonts.font_size;
         let frame_padding = self.style.frame_padding;
@@ -1038,7 +1234,7 @@ impl Context {
             win.root_window_idx = if flags.contains(WindowFlags::CHILD_WINDOW)
                 && parent_idx.is_valid()
             {
-                parent_idx
+                parent_root_idx
             } else {
                 idx
             };
@@ -1271,7 +1467,9 @@ impl Context {
                 Color::from_vec4(c).to_u32()
             };
             let border_col = self.style.color_u32(Col::Border);
-            let is_focused = self.nav_window_idx == idx;
+            // Focusing a child region keeps its root title bar highlighted.
+            let is_focused = self.nav_window_idx.is_valid()
+                && self.windows[self.nav_window_idx.as_usize()].root_window_idx == idx;
             let title_bg_col = self.style.color_u32(if is_collapsed {
                 Col::TitleBgCollapsed
             } else if is_focused {
@@ -1525,7 +1723,6 @@ impl Context {
         is_open
     }
 
-    /// Ends the current window (`ImGui::End`).
     /// Renders and updates one interactive scrollbar axis (`#SCROLLY` or `#SCROLLX`).
     fn render_scrollbar(&mut self, idx: WindowIdx, dl_idx: usize, sb_rect: Rect, vertical: bool) {
         let id_str = if vertical { "#SCROLLY" } else { "#SCROLLX" };
@@ -1664,6 +1861,7 @@ impl Context {
         );
     }
 
+    /// Ends the current window (`ImGui::End`).
     pub fn end(&mut self) {
         let idx = self
             .current_window_stack
@@ -1776,17 +1974,33 @@ impl Context {
             // Ensure no outer border line is emitted on borderless child windows.
             self.windows[self.current_window_idx.as_usize()].window_border_size = 0.0;
         }
-        // Keep child ordered right after its parent in Z-order.
-        let child_idx = self.current_window_idx;
-        if let Some(ppos) = self.windows_focus_order.iter().position(|&w| w == parent_idx)
-            && let Some(cpos) = self.windows_focus_order.iter().position(|&w| w == child_idx)
-            && cpos < ppos
-        {
-            let item = self.windows_focus_order.remove(cpos);
-            self.windows_focus_order.insert(ppos, item);
-        }
+        self.keep_child_above_parent(parent_idx, self.current_window_idx);
         self.child_stack.push((child_id, bb));
         open
+    }
+
+    /// Keeps a child inside its root window's run of the Z-order: above its parent
+    /// but below every window that is in front of the root.
+    fn keep_child_above_parent(&mut self, parent_idx: WindowIdx, child_idx: WindowIdx) {
+        let order = &mut self.windows_focus_order;
+        let root = self.windows[parent_idx.as_usize()].root_window_idx;
+        let (Some(ppos), Some(cpos)) = (
+            order.iter().position(|&w| w == parent_idx),
+            order.iter().position(|&w| w == child_idx),
+        ) else {
+            return;
+        };
+        let run_end = order[ppos..]
+            .iter()
+            .position(|w| self.windows[w.as_usize()].root_window_idx != root)
+            .map_or(order.len(), |n| ppos + n);
+        if cpos < ppos {
+            order.remove(cpos);
+            order.insert(run_end - 1, child_idx);
+        } else if cpos >= run_end {
+            order.remove(cpos);
+            order.insert(run_end, child_idx);
+        }
     }
 
     #[inline]
@@ -1917,10 +2131,13 @@ impl Context {
 
     /// Opens a centered modal popup with a dimmed fullscreen backdrop
     /// (`ImGui::BeginPopupModal`).
+    ///
+    /// While it is open, windows behind it receive no mouse input. Setting
+    /// `open` to `false` (which the title bar close button does) closes it.
     pub fn begin_popup_modal(
         &mut self,
         name: &str,
-        open: Option<&mut bool>,
+        mut open: Option<&mut bool>,
         extra_flags: WindowFlags,
     ) -> bool {
         let id = self.get_id_str(name);
@@ -1928,10 +2145,7 @@ impl Context {
             self.next_window_data.clear_flags();
             return false;
         }
-        let dim_col = self.get_color_u32(Col::ModalWindowDimBg);
         let disp = self.io.display_size;
-        self.background_draw_list
-            .add_rect_filled(Vec2::ZERO, disp, dim_col);
 
         if !self.next_window_data.flags.contains(NextWindowDataFlags::HAS_POS) {
             self.set_next_window_pos_ex(disp * 0.5, Cond::APPEARING, Vec2::splat(0.5));
@@ -1943,10 +2157,25 @@ impl Context {
             | WindowFlags::NO_COLLAPSE
             | WindowFlags::NO_SAVED_SETTINGS
             | WindowFlags::ALWAYS_AUTO_RESIZE;
-        let is_open = self.begin_window_with_id(id, name, open, modal_flags);
+        let is_open = self.begin_window_with_id(id, name, open.as_deref_mut(), modal_flags);
         let modal_idx = self.current_window_idx;
         self.focus_window(modal_idx, true);
         self.begin_popup_stack.push(id);
+
+        // The title bar close button (or the caller) dismissed the modal.
+        if open.is_some_and(|o| !*o) {
+            self.close_current_popup();
+            self.end_popup();
+            self.windows[modal_idx.as_usize()].hidden = true;
+            return false;
+        }
+
+        // Dim everything behind the topmost modal; drawn right below its window.
+        let dim_col = self.get_color_u32(Col::ModalWindowDimBg);
+        self.modal_dim_draw_list.reset_for_new_frame();
+        self.modal_dim_draw_list
+            .add_rect_filled(Vec2::ZERO, disp, dim_col);
+        self.modal_dim_window_idx = modal_idx;
         is_open
     }
 
@@ -2327,7 +2556,9 @@ impl Context {
         if visible {
             status.insert(ItemStatusFlags::VISIBLE);
         }
-        if bb.contains(self.io.mouse_pos) && self.hovered_window_idx == self.current_window_idx {
+        if bb.contains(self.io.mouse_pos)
+            && clip_rect.contains(self.io.mouse_pos)
+            && self.hovered_window_idx == self.current_window_idx {
             status.insert(ItemStatusFlags::HOVERED_RECT);
         }
 
@@ -2548,6 +2779,10 @@ impl Context {
 
     #[inline]
     pub fn set_active_id(&mut self, id: Id, window_idx: WindowIdx) {
+        if self.active_id != id {
+            self.record_deactivation();
+            self.active_id_mouse_button = None;
+        }
         self.active_id = id;
         self.active_id_window_idx = window_idx;
         self.active_id_is_alive = id;
@@ -2557,8 +2792,23 @@ impl Context {
         self.active_id_source = ActiveIdSource::Mouse;
     }
 
+    /// Remembers the outgoing active item for [`Self::is_item_deactivated`].
+    fn record_deactivation(&mut self) {
+        if !self.active_id.is_valid() {
+            return;
+        }
+        self.deactivated_item_data_id = self.active_id;
+        self.deactivated_item_data_has_been_edited =
+            self.active_id_has_been_edited_before || self.active_id_has_been_edited_this_frame;
+        // When the item is being submitted right now it is queried this frame,
+        // otherwise it gets its chance during the next one.
+        let submitting = self.last_item_data.id == self.active_id;
+        self.deactivated_item_data_elapse_frame = self.frame_count + i32::from(!submitting);
+    }
+
     #[inline]
     pub fn clear_active_id(&mut self) {
+        self.record_deactivation();
         self.active_id = Id::INVALID;
         self.active_id_window_idx = WindowIdx::INVALID;
         self.active_id_mouse_button = None;
@@ -2579,6 +2829,9 @@ impl Context {
         if self.active_id == id {
             self.active_id_has_been_edited_this_frame = true;
             self.active_id_has_been_edited_before = true;
+        } else if self.deactivated_item_data_id == id {
+            // The item was edited and released within the same call.
+            self.deactivated_item_data_has_been_edited = true;
         }
         self.last_item_data
             .status_flags
@@ -2666,7 +2919,13 @@ impl Context {
         if flags.contains(HoveredFlags::ALLOW_WHEN_BLOCKED_BY_ACTIVE_ITEM) {
             return self.last_item_data.status_flags.contains(ItemStatusFlags::HOVERED_RECT);
         }
-        self.last_item_data.id.is_valid() && self.hovered_id == self.last_item_data.id
+        if !self.last_item_data.id.is_valid() {
+            // Items without an ID (plain text, images) never claim `hovered_id`.
+            return self.last_item_data.status_flags.contains(ItemStatusFlags::HOVERED_RECT)
+                && !self.active_id.is_valid()
+                && !self.is_disabled();
+        }
+        self.hovered_id == self.last_item_data.id
     }
 
     #[inline]
@@ -2768,6 +3027,43 @@ impl Context {
             MouseButton::Left
         }
     }
+}
+
+fn is_modifier_key(key: Key) -> bool {
+    matches!(
+        key,
+        Key::LeftCtrl
+            | Key::RightCtrl
+            | Key::LeftShift
+            | Key::RightShift
+            | Key::LeftAlt
+            | Key::RightAlt
+            | Key::LeftSuper
+            | Key::RightSuper
+    )
+}
+
+/// Keys that `input_text` handles before typed characters, and that therefore must
+/// not share a frame with text queued around them.
+fn is_text_editing_key(key: Key) -> bool {
+    matches!(
+        key,
+        Key::Tab
+            | Key::LeftArrow
+            | Key::RightArrow
+            | Key::UpArrow
+            | Key::DownArrow
+            | Key::PageUp
+            | Key::PageDown
+            | Key::Home
+            | Key::End
+            | Key::Insert
+            | Key::Delete
+            | Key::Backspace
+            | Key::Enter
+            | Key::KeyPadEnter
+            | Key::Escape
+    )
 }
 
 #[cfg(test)]
@@ -2875,7 +3171,7 @@ mod tests {
         ctx.end();
         let dd = ctx.render();
         assert!(dd.valid);
-        assert!(!ctx.background_draw_list.vtx_buffer.is_empty());
+        assert!(!ctx.modal_dim_draw_list.vtx_buffer.is_empty());
     }
 
     #[test]

@@ -16,7 +16,7 @@ use std::fmt::Write as _;
 
 use rimgui::engine::anchoring::{Anchor, anchor_point};
 use rimgui::engine::animation::animate_float;
-use rimgui::engine::asset_browser::{AssetBrowserState, draw_asset_browser};
+use rimgui::engine::asset_browser::{AssetBrowserState, AssetKind, draw_asset_browser};
 use rimgui::engine::camera_controller::OrbitCamera;
 use rimgui::engine::dock_layout::{EditorDockLayout, EditorPanelNames, EditorSplitRatios};
 use rimgui::engine::drag_drop_editor::{accept_asset_drop, begin_asset_drag_source};
@@ -124,7 +124,16 @@ impl EditorState {
         let mut assets = AssetBrowserState::new_sample();
         // Give sample assets crisp icon texture IDs so Asset Browser renders textured thumbs.
         for a in &mut assets.entries {
-            a.tex_id = TEX_ID_ICONS;
+            let icon = match a.kind {
+                AssetKind::Scene => EditorIcon::Folder,
+                AssetKind::Mesh => EditorIcon::Mesh,
+                AssetKind::Texture => EditorIcon::Texture,
+                AssetKind::Material => EditorIcon::Light,
+                AssetKind::Shader => EditorIcon::File,
+                AssetKind::Audio => EditorIcon::Play,
+            };
+            let (uv0, uv1) = icon_atlas.uv_rect(icon);
+            a.set_thumbnail(TEX_ID_ICONS, uv0, uv1);
         }
         let mut camera = OrbitCamera::default();
         camera.auto_rotate = true;

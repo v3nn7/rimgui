@@ -8,15 +8,21 @@
 //! tooltips, along with convenient forwarding methods for common widgets.
 
 use crate::context::Context;
-use crate::tables::{TableFlags, begin_table_ex, end_table};
+use crate::tables::{
+    TableFlags, begin_table_ex, end_table, table_headers_row, table_next_column, table_next_row,
+    table_setup_column,
+};
 use crate::tabs_menus::{
     begin_menu, begin_menu_bar, begin_tab_bar, begin_tab_item, end_menu, end_menu_bar, end_tab_bar,
-    end_tab_item,
+    end_tab_item, menu_item,
 };
-use crate::types::{Col, Vec2, Vec4, WindowFlags};
+use crate::types::{Col, Color, HoveredFlags, InputTextFlags, MouseButton, Vec2, Vec4, WindowFlags};
 use crate::widgets::{
-    begin_tooltip, button, checkbox, collapsing_header, drag_float, end_tooltip, input_text,
-    progress_bar, selectable, separator, slider_float, slider_int, text, tree_node, tree_pop,
+    begin_combo, begin_tooltip, bullet_text, button, checkbox, collapsing_header, color_edit3,
+    color_edit4, drag_float, drag_int, end_combo, end_tooltip, input_float, input_int, input_text,
+    input_text_hint, input_text_multiline, progress_bar, radio_button, selectable, separator,
+    set_tooltip, slider_float, slider_int, small_button, text, text_colored, text_disabled,
+    text_wrapped, tree_node, tree_pop,
 };
 
 /// Ergonomic borrowed wrapper over a [`Context`] for a single UI frame.
@@ -232,6 +238,230 @@ impl<'ctx> Ui<'ctx> {
         result
     }
 
+    /// Shows a dropdown with `preview` as its current value and runs `f` while open.
+    ///
+    /// Pairs `begin_combo` with `end_combo` when open.
+    pub fn combo<R>(
+        &mut self,
+        label: &str,
+        preview: &str,
+        f: impl FnOnce(&mut Ui<'_>) -> R,
+    ) -> Option<R> {
+        begin_combo(self.ctx, label, preview).then(|| {
+            let result = f(&mut Ui { ctx: self.ctx });
+            end_combo(self.ctx);
+            result
+        })
+    }
+
+    /// Dropdown over a list of labels. Returns `true` when `current` changes.
+    pub fn combo_items<S: AsRef<str>>(
+        &mut self,
+        label: &str,
+        current: &mut usize,
+        items: &[S],
+    ) -> bool {
+        let preview = items.get(*current).map_or("", AsRef::as_ref);
+        let mut picked = None;
+        self.combo(label, preview, |ui| {
+            for (i, item) in items.iter().enumerate() {
+                ui.context_mut().push_id_int(i as i32);
+                if ui.selectable(item.as_ref(), i == *current) {
+                    picked = Some(i);
+                    ui.close_current_popup();
+                }
+                ui.context_mut().pop_id();
+            }
+        });
+        match picked {
+            Some(i) if i != *current => {
+                *current = i;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Requests that the popup or modal named `str_id` opens.
+    ///
+    /// Call it from the same ID scope as the matching [`Ui::popup`] or [`Ui::modal`].
+    #[inline]
+    pub fn open_popup(&mut self, str_id: &str) {
+        self.ctx.open_popup(str_id);
+    }
+
+    /// Closes the popup currently being submitted.
+    #[inline]
+    pub fn close_current_popup(&mut self) {
+        self.ctx.close_current_popup();
+    }
+
+    /// Runs `f` inside the popup named `str_id` while it is open.
+    ///
+    /// Pairs `begin_popup` with `end_popup` when open.
+    pub fn popup<R>(&mut self, str_id: &str, f: impl FnOnce(&mut Ui<'_>) -> R) -> Option<R> {
+        self.ctx.begin_popup(str_id).then(|| {
+            let result = f(&mut Ui { ctx: self.ctx });
+            self.ctx.end_popup();
+            result
+        })
+    }
+
+    /// Runs `f` inside the modal named `name` while it is open.
+    ///
+    /// Passing `open` adds a close button; setting it to `false` closes the modal.
+    pub fn modal<R>(
+        &mut self,
+        name: &str,
+        open: Option<&mut bool>,
+        f: impl FnOnce(&mut Ui<'_>) -> R,
+    ) -> Option<R> {
+        self.ctx
+            .begin_popup_modal(name, open, WindowFlags::NONE)
+            .then(|| {
+                let result = f(&mut Ui { ctx: self.ctx });
+                self.ctx.end_popup();
+                result
+            })
+    }
+
+    /// Runs `f` inside a context menu opened by right-clicking the previous item.
+    pub fn context_menu<R>(&mut self, str_id: &str, f: impl FnOnce(&mut Ui<'_>) -> R) -> Option<R> {
+        self.ctx.begin_popup_context_item(Some(str_id)).then(|| {
+            let result = f(&mut Ui { ctx: self.ctx });
+            self.ctx.end_popup();
+            result
+        })
+    }
+
+    /// Lays out everything submitted by `f` as a single item.
+    pub fn group<R>(&mut self, f: impl FnOnce(&mut Ui<'_>) -> R) -> R {
+        self.ctx.begin_group();
+        let result = f(&mut Ui { ctx: self.ctx });
+        self.ctx.end_group();
+        result
+    }
+
+    /// Dims widgets submitted by `f` and blocks their interaction when `disabled`.
+    pub fn disabled<R>(&mut self, disabled: bool, f: impl FnOnce(&mut Ui<'_>) -> R) -> R {
+        self.ctx.begin_disabled(disabled);
+        let result = f(&mut Ui { ctx: self.ctx });
+        self.ctx.end_disabled();
+        result
+    }
+
+    /// Indents everything submitted by `f` by one style step.
+    pub fn indented<R>(&mut self, f: impl FnOnce(&mut Ui<'_>) -> R) -> R {
+        self.ctx.indent(0.0);
+        let result = f(&mut Ui { ctx: self.ctx });
+        self.ctx.unindent(0.0);
+        result
+    }
+
+    // -----------------------------------------------------------------------
+    // Layout
+    // -----------------------------------------------------------------------
+
+    /// Places the next item on the same line as the previous one.
+    #[inline]
+    pub fn same_line(&mut self) {
+        self.ctx.same_line();
+    }
+
+    /// Adds a small vertical gap.
+    #[inline]
+    pub fn spacing(&mut self) {
+        self.ctx.spacing();
+    }
+
+    /// Reserves empty space of `size`.
+    #[inline]
+    pub fn dummy(&mut self, size: Vec2) {
+        self.ctx.dummy(size);
+    }
+
+    /// Sets the width of the next item only.
+    #[inline]
+    pub fn set_next_item_width(&mut self, width: f32) {
+        self.ctx.set_next_item_width(width);
+    }
+
+    /// Returns the space left in the current content region.
+    #[inline]
+    pub fn available_size(&self) -> Vec2 {
+        self.ctx.get_content_region_avail()
+    }
+
+    // -----------------------------------------------------------------------
+    // Tables and menus
+    // -----------------------------------------------------------------------
+
+    /// Declares the next table column; call before the first row.
+    #[inline]
+    pub fn table_column(&mut self, label: &str) {
+        table_setup_column(self.ctx, label);
+    }
+
+    /// Submits a header row built from the declared columns.
+    #[inline]
+    pub fn table_headers(&mut self) {
+        table_headers_row(self.ctx);
+    }
+
+    /// Starts a new table row.
+    #[inline]
+    pub fn table_next_row(&mut self) {
+        table_next_row(self.ctx);
+    }
+
+    /// Moves to the next table cell and returns whether it is visible.
+    #[inline]
+    pub fn table_next_column(&mut self) -> bool {
+        table_next_column(self.ctx)
+    }
+
+    /// Displays a menu entry and returns `true` when it is activated.
+    #[inline]
+    pub fn menu_item(&mut self, label: &str) -> bool {
+        menu_item(self.ctx, label, false)
+    }
+
+    // -----------------------------------------------------------------------
+    // Previous item queries
+    // -----------------------------------------------------------------------
+
+    /// Whether the mouse is over the previous item.
+    #[inline]
+    pub fn is_item_hovered(&self) -> bool {
+        self.ctx.is_item_hovered(HoveredFlags::NONE)
+    }
+
+    /// Whether the previous item was just clicked with the left button.
+    #[inline]
+    pub fn is_item_clicked(&self) -> bool {
+        self.ctx.is_item_clicked(MouseButton::Left)
+    }
+
+    /// Whether the previous item is held or being edited.
+    #[inline]
+    pub fn is_item_active(&self) -> bool {
+        self.ctx.is_item_active()
+    }
+
+    /// Whether the previous item was just released after its value changed.
+    /// This is the right moment to record an undo step.
+    #[inline]
+    pub fn is_item_deactivated_after_edit(&self) -> bool {
+        self.ctx.is_item_deactivated_after_edit()
+    }
+
+    /// Shows `tip` while the previous item is hovered.
+    pub fn item_tooltip(&mut self, tip: &str) {
+        if self.is_item_hovered() {
+            set_tooltip(self.ctx, tip);
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Widget forwarding methods
     // -----------------------------------------------------------------------
@@ -308,13 +538,112 @@ impl<'ctx> Ui<'ctx> {
     pub fn collapsing_header(&mut self, label: &str) -> bool {
         collapsing_header(self.ctx, label)
     }
+
+    /// Displays text in `color`.
+    #[inline]
+    pub fn text_colored(&mut self, color: Vec4, label: &str) {
+        text_colored(self.ctx, Color::from_vec4(color).to_u32(), label);
+    }
+
+    /// Displays dimmed text.
+    #[inline]
+    pub fn text_disabled(&mut self, label: &str) {
+        text_disabled(self.ctx, label);
+    }
+
+    /// Displays text wrapped to the width of the content region.
+    #[inline]
+    pub fn text_wrapped(&mut self, label: &str) {
+        text_wrapped(self.ctx, label);
+    }
+
+    /// Displays text preceded by a bullet.
+    #[inline]
+    pub fn bullet_text(&mut self, label: &str) {
+        bullet_text(self.ctx, label);
+    }
+
+    /// Displays a button without vertical padding.
+    #[inline]
+    pub fn small_button(&mut self, label: &str) -> bool {
+        small_button(self.ctx, label)
+    }
+
+    /// Displays a radio button selecting `option`. Returns `true` when `value` changes.
+    pub fn radio_button<T: PartialEq>(&mut self, label: &str, value: &mut T, option: T) -> bool {
+        let selected = *value == option;
+        let changed = radio_button(self.ctx, label, selected) && !selected;
+        if changed {
+            *value = option;
+        }
+        changed
+    }
+
+    /// Displays a draggable integer input and returns `true` when changed.
+    #[inline]
+    pub fn drag_int(
+        &mut self,
+        label: &str,
+        v: &mut i32,
+        v_speed: f32,
+        v_min: i32,
+        v_max: i32,
+    ) -> bool {
+        drag_int(self.ctx, label, v, v_speed, v_min, v_max)
+    }
+
+    /// Displays an integer input with step buttons and returns `true` when changed.
+    #[inline]
+    pub fn input_int(&mut self, label: &str, v: &mut i32, step: i32) -> bool {
+        input_int(self.ctx, label, v, step)
+    }
+
+    /// Displays a floating-point input with step buttons and returns `true` when changed.
+    #[inline]
+    pub fn input_float(&mut self, label: &str, v: &mut f32, step: f32) -> bool {
+        input_float(self.ctx, label, v, step)
+    }
+
+    /// Displays a text input showing `hint` while empty.
+    #[inline]
+    pub fn input_text_hint(
+        &mut self,
+        label: &str,
+        hint: &str,
+        buf: &mut String,
+        max_len: usize,
+    ) -> bool {
+        input_text_hint(self.ctx, label, hint, buf, max_len)
+    }
+
+    /// Displays a multi-line text input of `size`.
+    #[inline]
+    pub fn input_text_multiline(
+        &mut self,
+        label: &str,
+        buf: &mut String,
+        size: Vec2,
+        max_len: usize,
+    ) -> bool {
+        input_text_multiline(self.ctx, label, buf, size, max_len, InputTextFlags::NONE)
+    }
+
+    /// Displays an RGB color editor and returns `true` when changed.
+    #[inline]
+    pub fn color_edit3(&mut self, label: &str, col: &mut [f32; 3]) -> bool {
+        color_edit3(self.ctx, label, col)
+    }
+
+    /// Displays an RGBA color editor and returns `true` when changed.
+    #[inline]
+    pub fn color_edit4(&mut self, label: &str, col: &mut [f32; 4]) -> bool {
+        color_edit4(self.ctx, label, col)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tables::{table_next_column, table_next_row};
-    use crate::tabs_menus::menu_item;
 
     fn make_ctx() -> Context {
         let mut ctx = Context::new();
@@ -384,7 +713,7 @@ mod tests {
         ui.window_ex("MenuWin", None, WindowFlags::MENU_BAR, |ui| {
             let bar = ui.menu_bar(|ui| {
                 let _ = ui.menu("File", |ui| {
-                    let _ = menu_item(ui.context_mut(), "Open", false);
+                    let _ = ui.menu_item("Open");
                 });
                 1
             });
@@ -395,10 +724,10 @@ mod tests {
             assert_eq!(bad_table, None);
 
             let good_table = ui.table("items", 2, |ui| {
-                table_next_row(ui.context_mut());
-                table_next_column(ui.context_mut());
+                ui.table_next_row();
+                ui.table_next_column();
                 ui.text("A");
-                table_next_column(ui.context_mut());
+                ui.table_next_column();
                 ui.text("B");
                 2
             });
@@ -474,5 +803,98 @@ mod tests {
         });
 
         ctx.end_frame();
+    }
+
+    /// Submits a frame and returns the centers of the items pushed by `f`.
+    fn frame(ctx: &mut Context, f: impl FnOnce(&mut Ui<'_>, &mut Vec<Vec2>)) -> Vec<Vec2> {
+        let mut centers = Vec::new();
+        ctx.new_frame();
+        Ui::new(ctx).window("Win", |ui| f(ui, &mut centers));
+        ctx.render();
+        centers
+    }
+
+    fn center(ui: &Ui<'_>) -> Vec2 {
+        ui.context().last_item_data.rect.center()
+    }
+
+    fn click(ctx: &mut Context, at: Vec2) {
+        ctx.add_mouse_pos_event(at.x, at.y);
+        ctx.add_mouse_button_event(MouseButton::Left, true);
+        ctx.add_mouse_button_event(MouseButton::Left, false);
+    }
+
+    #[test]
+    fn combo_items_and_radio_button_report_changes_once() {
+        let mut ctx = make_ctx();
+        let (mut current, mut mode) = (0_usize, 'a');
+        let (mut combo_changes, mut radio_changes) = (0, 0);
+        let mut step = |ctx: &mut Context| {
+            let r = frame(ctx, |ui, out| {
+                // Duplicate labels must still be individually selectable.
+                combo_changes += usize::from(ui.combo_items("Pick", &mut current, &["x", "x", "z"]));
+                out.push(center(ui));
+                radio_changes += usize::from(ui.radio_button("B", &mut mode, 'b'));
+                out.push(center(ui));
+            });
+            (r, current, mode, combo_changes, radio_changes)
+        };
+        let (c, ..) = step(&mut ctx);
+        click(&mut ctx, c[1]);
+        for _ in 0..3 {
+            step(&mut ctx);
+        }
+        assert_eq!(step(&mut ctx).2, 'b');
+
+        click(&mut ctx, Vec2::new(c[0].x - 20.0, c[0].y));
+        for _ in 0..3 {
+            step(&mut ctx);
+        }
+        let popup = ctx
+            .windows
+            .iter()
+            .find(|w| w.active && w.flags.contains(WindowFlags::POPUP))
+            .expect("combo popup is open");
+        let second_row =
+            popup.work_rect.min + Vec2::new(5.0, ctx.fonts.font_size * 1.5 + ctx.style.item_spacing.y);
+        click(&mut ctx, second_row);
+        for _ in 0..3 {
+            step(&mut ctx);
+        }
+        let (_, current, _, combo_changes, radio_changes) = step(&mut ctx);
+        assert_eq!((current, combo_changes, radio_changes), (1, 1, 1));
+        assert!(ctx.open_popup_stack.is_empty());
+    }
+
+    #[test]
+    fn scoped_popups_groups_and_disabled_stay_balanced() {
+        let mut ctx = make_ctx();
+        for i in 0..3 {
+            frame(&mut ctx, |ui, _| {
+                if i == 0 {
+                    ui.open_popup("menu");
+                }
+                assert_eq!(ui.popup("menu", |ui| ui.menu_item("Copy")), Some(false));
+                assert!(ui.popup("never", |_| ()).is_none());
+                assert!(ui.modal("never", None, |_| ()).is_none());
+                ui.group(|ui| ui.text("a"));
+                ui.same_line();
+                ui.disabled(true, |ui| {
+                    assert!(ui.context().is_disabled());
+                    ui.button("no");
+                });
+                assert!(!ui.context().is_disabled());
+                ui.indented(|ui| ui.text_wrapped("wrapped"));
+                ui.item_tooltip("tip");
+                ui.table("t", 2, |ui| {
+                    ui.table_column("A");
+                    ui.table_column("B");
+                    ui.table_headers();
+                    ui.table_next_row();
+                    ui.table_next_column();
+                    ui.text("cell");
+                });
+            });
+        }
     }
 }

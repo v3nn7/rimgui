@@ -27,10 +27,11 @@ jobs:
       - name: Check core & C bindings
         run: cargo check -p rimgui -p rimgui-c -p rimgui-ttf
 
-      - name: Run core integration tests
+      - name: Run all platform-independent tests
         run: >
-          cargo test -p rimgui
-          --test spdx_headers
-          --test zero_alloc
-          --test scroll_repro
-          --test visual_snapshot
+          cargo test
+          -p rimgui
+          -p rimgui-c
+          -p rimgui-ttf
+          -p rimgui-glow
+          -p rimgui-webgl

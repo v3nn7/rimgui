@@ -5,6 +5,7 @@ use core::fmt::Write as _;
 
 use crate::context::Context;
 use crate::internal::ActiveIdSource;
+use crate::port::input_text_word::{handle_input_text_word_keys, is_word_move_shortcut};
 use crate::types::{
     ButtonFlags, Col, Color, Direction, DrawFlags, Id, InputTextFlags, ItemFlags, ItemStatusFlags,
     Key, MouseButton, MouseCursor, Rect, SliderFlags, StackFmt, Vec2, find_rendered_text_end,
@@ -134,10 +135,15 @@ pub fn button_behavior(
     // Track active hold and release.
     if held {
         ctx.keep_alive_id(id);
-        let btn_down = ctx.io.mouse_down[btn_idx];
-        let btn_released = ctx.io.mouse_released[btn_idx];
+        // Follow the button that activated the item, which callers may have set
+        // to one this widget does not handle itself (e.g. middle-drag panning).
+        let held_btn = ctx.active_id_mouse_button.unwrap_or(mouse_btn);
+        let btn_down = ctx.io.mouse_down[held_btn.index()];
+        let btn_released = ctx.io.mouse_released[held_btn.index()];
         if btn_released || !btn_down {
-            if (flags.contains(ButtonFlags::PRESSED_ON_CLICK_RELEASE) && hovered)
+            if held_btn != mouse_btn {
+                // Not a press of this widget.
+            } else if (flags.contains(ButtonFlags::PRESSED_ON_CLICK_RELEASE) && hovered)
                 || flags.contains(ButtonFlags::PRESSED_ON_CLICK_RELEASE_ANYWHERE)
                 || (flags.contains(ButtonFlags::PRESSED_ON_RELEASE) && hovered)
             {
@@ -886,7 +892,10 @@ fn input_text_impl(
     let inner_min_hit = frame_bb.min + frame_padding;
     let is_pw = flags.contains(InputTextFlags::PASSWORD);
     if hovered && ctx.io.mouse_clicked[MouseButton::Left.index()] {
-        ctx.set_active_id(id, ctx.current_window_idx);
+        if ctx.active_id != id {
+            ctx.set_active_id(id, ctx.current_window_idx);
+            ctx.input_text_scroll_x = 0.0;
+        }
         ctx.active_id_source = ActiveIdSource::Keyboard;
         ctx.input_text_id = id;
         if ctx.io.mouse_double_clicked[MouseButton::Left.index()] {
@@ -896,7 +905,7 @@ fn input_text_impl(
             let hit = hit_test_text_byte_index(
                 &ctx.fonts,
                 buf,
-                ctx.io.mouse_pos.x - inner_min_hit.x,
+                ctx.io.mouse_pos.x - inner_min_hit.x + ctx.input_text_scroll_x,
                 is_pw,
             );
             ctx.input_text_cursor = hit;
@@ -918,7 +927,7 @@ fn input_text_impl(
         ctx.input_text_cursor = hit_test_text_byte_index(
             &ctx.fonts,
             buf,
-            ctx.io.mouse_pos.x - inner_min_hit.x,
+            ctx.io.mouse_pos.x - inner_min_hit.x + ctx.input_text_scroll_x,
             is_pw,
         );
     }
@@ -950,7 +959,21 @@ fn input_text_impl(
                 select_start = 0;
                 cursor = buf.len();
             }
-            if ctx.io.is_key_pressed(Key::LeftArrow, true) {
+            // Ctrl+arrows / Ctrl+Backspace / Ctrl+Delete act on whole words.
+            let word_keys = is_word_move_shortcut(&ctx.io);
+            if word_keys
+                && handle_input_text_word_keys(
+                    &ctx.io,
+                    buf,
+                    &mut cursor,
+                    &mut select_start,
+                    flags,
+                )
+                .text_changed
+            {
+                value_changed = true;
+            }
+            if !word_keys && ctx.io.is_key_pressed(Key::LeftArrow, true) {
                 if !shift && let Some((lo, _)) = selection_range(buf, cursor, select_start) {
                     cursor = lo;
                 } else {
@@ -960,7 +983,7 @@ fn input_text_impl(
                     select_start = cursor;
                 }
             }
-            if ctx.io.is_key_pressed(Key::RightArrow, true) {
+            if !word_keys && ctx.io.is_key_pressed(Key::RightArrow, true) {
                 if !shift && let Some((_, hi)) = selection_range(buf, cursor, select_start) {
                     cursor = hi;
                 } else {
@@ -996,7 +1019,7 @@ fn input_text_impl(
             }
 
             if !flags.contains(InputTextFlags::READ_ONLY) {
-                if ctx.io.is_key_pressed(Key::Backspace, true) {
+                if !word_keys && ctx.io.is_key_pressed(Key::Backspace, true) {
                     if delete_selection(buf, &mut cursor, &mut select_start) {
                         value_changed = true;
                     } else if cursor > 0 {
@@ -1007,7 +1030,7 @@ fn input_text_impl(
                         value_changed = true;
                     }
                 }
-                if ctx.io.is_key_pressed(Key::Delete, true) {
+                if !word_keys && ctx.io.is_key_pressed(Key::Delete, true) {
                     if delete_selection(buf, &mut cursor, &mut select_start) {
                         value_changed = true;
                     } else if cursor < buf.len() {
@@ -1017,21 +1040,15 @@ fn input_text_impl(
                     }
                 }
 
-                // Consume typed characters.
-                let chars = core::mem::take(&mut ctx.io.input_queue_characters);
-                for ch in chars {
-                    if let Some(filtered) = filter_input_char(ch, flags) {
-                        if delete_selection(buf, &mut cursor, &mut select_start) {
-                            value_changed = true;
-                        }
-                        let need = filtered.len_utf8();
-                        if max_len == 0 || buf.len() + need <= max_len {
-                            buf.insert(cursor, filtered);
-                            cursor += need;
-                            select_start = cursor;
-                            value_changed = true;
-                        }
-                    }
+                if insert_typed_chars(
+                    ctx,
+                    buf,
+                    &mut cursor,
+                    &mut select_start,
+                    max_len,
+                    flags,
+                ) {
+                    value_changed = true;
                 }
             }
 
@@ -1052,6 +1069,24 @@ fn input_text_impl(
         }
     }
 
+    // Scroll horizontally so the caret stays inside the frame.
+    let scroll_x = if active {
+        let view_w = (frame_bb.width() - frame_padding.x * 2.0).max(1.0);
+        let caret = clamp_char_boundary(buf, ctx.input_text_cursor);
+        let caret_x = input_text_width(&ctx.fonts, &buf[..caret], is_pw);
+        let max_scroll = (input_text_width(&ctx.fonts, buf, is_pw) - view_w).max(0.0);
+        let mut scroll = ctx.input_text_scroll_x;
+        if caret_x < scroll {
+            scroll = caret_x - view_w * 0.25;
+        } else if caret_x > scroll + view_w {
+            scroll = caret_x - view_w * 0.75;
+        }
+        ctx.input_text_scroll_x = scroll.clamp(0.0, max_scroll).ceil();
+        ctx.input_text_scroll_x
+    } else {
+        0.0
+    };
+
     let bg_col = ctx.get_color_u32(if active {
         Col::FrameBgActive
     } else if hovered {
@@ -1071,8 +1106,9 @@ fn input_text_impl(
         DrawFlags::ROUND_CORNERS_ALL,
     );
 
-    let inner_min = frame_bb.min + frame_padding;
-    ctx.draw_lists[dl_idx].push_clip_rect(frame_bb.min, frame_bb.max, true);
+    let inner_min = frame_bb.min + frame_padding - Vec2::new(scroll_x, 0.0);
+    let clip_pad = Vec2::new((frame_padding.x * 0.5).floor(), 0.0);
+    ctx.draw_lists[dl_idx].push_clip_rect(frame_bb.min + clip_pad, frame_bb.max - clip_pad, true);
     let sel_bg_col = ctx.get_color_u32(Col::TextSelectedBg);
     if buf.is_empty()
         && let Some(hint_text) = hint
@@ -2609,9 +2645,50 @@ fn try_keyboard_activate_input(ctx: &mut Context, id: Id, buf_len: usize) -> boo
         ctx.input_text_id = id;
         ctx.input_text_select_start = 0;
         ctx.input_text_cursor = buf_len;
+        ctx.input_text_scroll_x = 0.0;
         true
     } else {
         false
+    }
+}
+
+/// Inserts the characters typed this frame at the caret, replacing any selection.
+fn insert_typed_chars(
+    ctx: &mut Context,
+    buf: &mut String,
+    cursor: &mut usize,
+    select_start: &mut usize,
+    max_len: usize,
+    flags: InputTextFlags,
+) -> bool {
+    // Ctrl+letter is a shortcut, but Ctrl+Alt is AltGr and types characters.
+    if ctx.io.key_ctrl && !ctx.io.key_alt {
+        return false;
+    }
+    let mut changed = false;
+    for &ch in &ctx.io.input_queue_characters {
+        let Some(filtered) = filter_input_char(ch, flags) else {
+            continue;
+        };
+        changed |= delete_selection(buf, cursor, select_start);
+        let need = filtered.len_utf8();
+        if max_len == 0 || buf.len() + need <= max_len {
+            buf.insert(*cursor, filtered);
+            *cursor += need;
+            *select_start = *cursor;
+            changed = true;
+        }
+    }
+    ctx.io.clear_input_characters();
+    changed
+}
+
+/// Width of `text` as drawn by a single-line input (masked when `is_password`).
+fn input_text_width(atlas: &crate::draw::FontAtlas, text: &str, is_password: bool) -> f32 {
+    if is_password {
+        atlas.calc_text_size("*").x * text.chars().count() as f32
+    } else {
+        atlas.calc_text_size(text).x
     }
 }
 
@@ -2902,7 +2979,21 @@ pub fn input_text_multiline(
                 select_start = 0;
                 cursor = buf.len();
             }
-            if ctx.io.is_key_pressed(Key::LeftArrow, true) {
+            // Ctrl+arrows / Ctrl+Backspace / Ctrl+Delete act on whole words.
+            let word_keys = is_word_move_shortcut(&ctx.io);
+            if word_keys
+                && handle_input_text_word_keys(
+                    &ctx.io,
+                    buf,
+                    &mut cursor,
+                    &mut select_start,
+                    flags,
+                )
+                .text_changed
+            {
+                value_changed = true;
+            }
+            if !word_keys && ctx.io.is_key_pressed(Key::LeftArrow, true) {
                 if !shift && let Some((lo, _)) = selection_range(buf, cursor, select_start) {
                     cursor = lo;
                 } else {
@@ -2912,7 +3003,7 @@ pub fn input_text_multiline(
                     select_start = cursor;
                 }
             }
-            if ctx.io.is_key_pressed(Key::RightArrow, true) {
+            if !word_keys && ctx.io.is_key_pressed(Key::RightArrow, true) {
                 if !shift && let Some((_, hi)) = selection_range(buf, cursor, select_start) {
                     cursor = hi;
                 } else {
@@ -2991,7 +3082,7 @@ pub fn input_text_multiline(
                     select_start = cursor;
                     value_changed = true;
                 }
-                if ctx.io.is_key_pressed(Key::Backspace, true) {
+                if !word_keys && ctx.io.is_key_pressed(Key::Backspace, true) {
                     if delete_selection(buf, &mut cursor, &mut select_start) {
                         value_changed = true;
                     } else if cursor > 0 {
@@ -3002,7 +3093,7 @@ pub fn input_text_multiline(
                         value_changed = true;
                     }
                 }
-                if ctx.io.is_key_pressed(Key::Delete, true) {
+                if !word_keys && ctx.io.is_key_pressed(Key::Delete, true) {
                     if delete_selection(buf, &mut cursor, &mut select_start) {
                         value_changed = true;
                     } else if cursor < buf.len() {
@@ -3012,20 +3103,15 @@ pub fn input_text_multiline(
                     }
                 }
 
-                let chars = core::mem::take(&mut ctx.io.input_queue_characters);
-                for ch in chars {
-                    if let Some(filtered) = filter_input_char(ch, flags) {
-                        if delete_selection(buf, &mut cursor, &mut select_start) {
-                            value_changed = true;
-                        }
-                        let need = filtered.len_utf8();
-                        if max_len == 0 || buf.len() + need <= max_len {
-                            buf.insert(cursor, filtered);
-                            cursor += need;
-                            select_start = cursor;
-                            value_changed = true;
-                        }
-                    }
+                if insert_typed_chars(
+                    ctx,
+                    buf,
+                    &mut cursor,
+                    &mut select_start,
+                    max_len,
+                    flags,
+                ) {
+                    value_changed = true;
                 }
             }
         }
@@ -3402,11 +3488,14 @@ mod tests {
         ctx.add_key_event(Key::Enter, true);
         ctx.add_input_character('c');
         ctx.add_input_character('d');
-        ctx.new_frame();
-        ctx.begin("W");
-        assert!(input_text_multiline(&mut ctx, "ML", &mut buf, Vec2::new(200.0, 80.0), 128, InputTextFlags::NONE));
-        ctx.end();
-        ctx.render();
+        // Enter is applied first, the characters typed after it on the next frame.
+        for _ in 0..2 {
+            ctx.new_frame();
+            ctx.begin("W");
+            assert!(input_text_multiline(&mut ctx, "ML", &mut buf, Vec2::new(200.0, 80.0), 128, InputTextFlags::NONE));
+            ctx.end();
+            ctx.render();
+        }
         assert_eq!(buf, "ab\ncd");
     }
 
@@ -3431,8 +3520,8 @@ mod tests {
 
         // Focus "T" and press Ctrl+C.
         ctx.add_mouse_pos_event(t_center.x, t_center.y);
-        ctx.add_mouse_button_event(MouseButton::Left, true);
         ctx.add_key_event(Key::LeftCtrl, true);
+        ctx.add_mouse_button_event(MouseButton::Left, true);
         ctx.add_key_event(Key::C, true);
         ctx.new_frame();
         ctx.begin("W");
@@ -3498,8 +3587,8 @@ mod tests {
 
         // Click to focus, then Ctrl+A and replace with "Z".
         ctx.add_mouse_pos_event(center.x, center.y);
-        ctx.add_mouse_button_event(MouseButton::Left, true);
         ctx.add_key_event(Key::LeftCtrl, true);
+        ctx.add_mouse_button_event(MouseButton::Left, true);
         ctx.add_key_event(Key::A, true);
         ctx.new_frame();
         ctx.begin("W");
@@ -3510,9 +3599,9 @@ mod tests {
         assert_eq!(ctx.input_text_cursor, 6);
 
         // Copy only last 2 chars using Shift+Left twice after collapsing right.
-        ctx.add_mouse_button_event(MouseButton::Left, false);
         ctx.add_key_event(Key::A, false);
         ctx.add_key_event(Key::LeftCtrl, false);
+        ctx.add_mouse_button_event(MouseButton::Left, false);
         ctx.add_key_event(Key::RightArrow, true);
         ctx.new_frame();
         ctx.begin("W");

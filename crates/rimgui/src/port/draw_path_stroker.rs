@@ -1107,8 +1107,6 @@ fn calc_arc_segments(radius: f32, angle_span: f32, options: &StrokeOptions) -> u
 
 #[derive(Copy, Clone, Debug)]
 struct StrokeGeometry {
-    /// Nominal stroke half-width (`thickness * 0.5`).
-    half_width: f32,
     /// Solid core half-width (`0.0` for thin AA lines).
     half_inner: f32,
     /// Total half-width including AA fringe (`== half_inner` when non-AA).
@@ -1142,7 +1140,6 @@ impl StrokeGeometry {
                 let half_inner = (options.thickness - aa_scale) * 0.5;
                 let half_outer = half_inner + aa_scale;
                 Some(Self {
-                    half_width,
                     half_inner,
                     half_outer,
                     fringe_width: aa_scale,
@@ -1157,7 +1154,6 @@ impl StrokeGeometry {
                     return None;
                 }
                 Some(Self {
-                    half_width,
                     half_inner: 0.0,
                     half_outer: aa_scale,
                     fringe_width: aa_scale,
@@ -1168,7 +1164,6 @@ impl StrokeGeometry {
             }
         } else {
             Some(Self {
-                half_width,
                 half_inner: half_width,
                 half_outer: half_width,
                 fringe_width: 0.0,

@@ -51,7 +51,7 @@ flowchart LR
 
 ## Workspace Crates
 
-All crates are published at **`0.1.1`** on crates.io:
+All crates are published at **`0.3.0`** on crates.io:
 
 | Crate | Version | Description |
 | --- | --- | --- |
@@ -60,6 +60,8 @@ All crates are published at **`0.1.1`** on crates.io:
 | [`rimgui-winit`](crates/rimgui-winit) | [![crates.io](https://img.shields.io/crates/v/rimgui-winit?style=flat-square)](https://crates.io/crates/rimgui-winit) | `winit 0.30` platform integration, DPI scaler, atomic INI persistence, multi-viewport event bridge |
 | [`rimgui-ttf`](crates/rimgui-ttf) | [![crates.io](https://img.shields.io/crates/v/rimgui-ttf?style=flat-square)](https://crates.io/crates/rimgui-ttf) | `ab_glyph` TTF rasterizer with Polish diacritics and multi-size shared atlas packing |
 | [`rimgui-c`](crates/rimgui-c) | [![crates.io](https://img.shields.io/crates/v/rimgui-c?style=flat-square)](https://crates.io/crates/rimgui-c) | C ABI bindings (`rlib` / `cdylib` / `staticlib`), `build.rs`, and `include/rimgui.h` |
+| [`rimgui-glow`](crates/rimgui-glow) | [![crates.io](https://img.shields.io/crates/v/rimgui-glow?style=flat-square)](https://crates.io/crates/rimgui-glow) | OpenGL / GLSL draw planner for `glow` |
+| [`rimgui-webgl`](crates/rimgui-webgl) | [![crates.io](https://img.shields.io/crates/v/rimgui-webgl?style=flat-square)](https://crates.io/crates/rimgui-webgl) | Pure WebGL2 draw-command encoder |
 | [`examples/demo`](examples/demo) | — | Full 3D editor demo showcasing docking, RTT viewport, gizmo, multi-viewport, DnD, INI, icons, fonts, and animations |
 
 ## Quick Start
@@ -68,11 +70,11 @@ Add `rimgui` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-rimgui = "0.1.1"
+rimgui = "0.3.0"
 # Optional backends:
-# rimgui-wgpu = "0.1.1"
-# rimgui-winit = "0.1.1"
-# rimgui-ttf = "0.1.1"
+# rimgui-wgpu = "0.3.0"
+# rimgui-winit = "0.3.0"
+# rimgui-ttf = "0.3.0"
 ```
 
 Minimal headless frame loop:
@@ -94,6 +96,37 @@ let draw_data = ctx.render();
 // Upload/draw draw_data.vertices, draw_data.indices, draw_data.commands with your renderer
 println!("{} draw commands", draw_data.commands.len());
 ```
+
+The optional `Ui` wrapper closes every scope for you:
+
+```rust
+use rimgui::{Context, Ui};
+
+fn settings(ctx: &mut Context, quality: &mut usize, volume: &mut f32) {
+    Ui::new(ctx).window("Settings", |ui| {
+        ui.combo_items("Quality", quality, &["Low", "Medium", "High"]);
+        ui.slider_float("Volume", volume, 0.0, 1.0);
+        ui.item_tooltip("Master volume");
+        if ui.is_item_deactivated_after_edit() {
+            // The drag just ended: save the value or record an undo step.
+        }
+
+        if ui.button("Reset") {
+            ui.open_popup("Reset settings?");
+        }
+        ui.modal("Reset settings?", None, |ui| {
+            if ui.button("Yes") {
+                *volume = 1.0;
+                ui.close_current_popup();
+            }
+        });
+    });
+}
+```
+
+Input queued between two frames is never lost: a press and release that arrive together are
+spread over consecutive frames. If your app only redraws on demand, request another frame
+while `ctx.has_pending_input_events()` returns `true`.
 
 ## 3D Editor Demo
 
@@ -119,8 +152,8 @@ It demonstrates:
 # Check the entire workspace
 cargo check --workspace
 
-# Run core verification tests (zero-alloc, SPDX headers, scrolling, snapshots)
-cargo test -p rimgui --test zero_alloc --test spdx_headers --test scroll_repro --test visual_snapshot
+# Run all core tests (unit, interaction, zero-alloc, scrolling, snapshots)
+cargo test -p rimgui
 
 # Run wgpu backend unit + GPU offscreen tests
 cargo test -p rimgui-wgpu
@@ -135,10 +168,10 @@ cargo run -p rimgui-demo
 - [x] Zero-allocation per-frame verification & SPDX header enforcement
 - [x] `wgpu 30`, `winit 0.30`, `ab_glyph` TTF, and C ABI crates on crates.io
 - [x] 3D Editor Demo with docking, RTT viewport, gizmo, and multi-viewport
-- [ ] Clean up remaining unit test assertions in newly ported modules
-- [ ] Reduce unused-import warnings across `crates/rimgui/src/port/`
+- [x] Clean up remaining unit test assertions in newly ported modules
+- [x] Remove compiler warnings across `crates/rimgui/src/port/`
 - [ ] Upgrade to `wgpu 31` once `gpu-allocator` updates its `windows` dependency
-- [ ] Explore optional ergonomic Rust API layer on top of the 1:1 core
+- [x] Optional ergonomic Rust API layer (`Ui`) on top of the 1:1 core
 
 ## Licensing
 
