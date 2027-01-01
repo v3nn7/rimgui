@@ -10,7 +10,6 @@
 //! `Rc<RefCell<_>>`, and zero steady-state heap allocations in layout/query
 //! hot loops after warmup).
 
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 use std::collections::HashMap;
 
 use crate::define_flags;

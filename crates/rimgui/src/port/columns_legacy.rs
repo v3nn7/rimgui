@@ -8,7 +8,6 @@
 //! [`WindowIdx`] and [`Id`]) with zero global statics, zero `Rc<RefCell<_>>`,
 //! zero raw pointers, and zero heap allocations in hot loops after warmup.
 
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 use std::collections::HashMap;
 
 use crate::context::Context;

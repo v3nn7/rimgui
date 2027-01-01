@@ -1824,7 +1824,7 @@ impl<'a> Cursor<'a> {
         let allow_sep = |b: u8| match lang {
             NumberStyle::Rust | NumberStyle::Toml => b == b'_',
             NumberStyle::Cpp => b == b'\'',
-            NumberStyle::Wgsl | NumberStyle::Glsl | NumberStyle::Json | NumberStyle::Ini => false,
+            NumberStyle::Wgsl | NumberStyle::Glsl | NumberStyle::Json => false,
         };
 
         if self.peek_byte() == Some(b'0') {
@@ -1984,7 +1984,7 @@ impl<'a> Cursor<'a> {
                     }
                 }
             }
-            NumberStyle::Json | NumberStyle::Toml | NumberStyle::Ini => {}
+            NumberStyle::Json | NumberStyle::Toml => {}
         }
     }
 }
@@ -1997,13 +1997,12 @@ enum NumberStyle {
     Glsl,
     Json,
     Toml,
-    Ini,
 }
 
 impl NumberStyle {
     #[inline]
     const fn supports_hex(self) -> bool {
-        !matches!(self, Self::Json | Self::Ini)
+        !matches!(self, Self::Json)
     }
     #[inline]
     const fn supports_bin(self) -> bool {

@@ -10,7 +10,6 @@
 //! after warmup.
 
 use core::fmt::Write as _;
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 use std::collections::HashMap;
 
 use crate::context::Context;

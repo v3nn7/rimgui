@@ -532,7 +532,7 @@ dependencies = [
 
 [[package]]
 name = "hello-world"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "rimgui",
 ]
@@ -1362,18 +1362,18 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "rimgui"
-version = "0.1.1"
+version = "0.3.0"
 
 [[package]]
 name = "rimgui-c"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "rimgui",
 ]
 
 [[package]]
 name = "rimgui-custom-font"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "rimgui",
  "rimgui-ttf",
@@ -1381,7 +1381,7 @@ dependencies = [
 
 [[package]]
 name = "rimgui-demo"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "pollster",
  "rimgui",
@@ -1394,14 +1394,14 @@ dependencies = [
 
 [[package]]
 name = "rimgui-docking-demo"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "rimgui",
 ]
 
 [[package]]
 name = "rimgui-glow"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "glow",
  "rimgui",
@@ -1409,14 +1409,14 @@ dependencies = [
 
 [[package]]
 name = "rimgui-tables-demo"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "rimgui",
 ]
 
 [[package]]
 name = "rimgui-ttf"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "ab_glyph",
  "rimgui",
@@ -1424,21 +1424,21 @@ dependencies = [
 
 [[package]]
 name = "rimgui-wasm-demo"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "rimgui",
 ]
 
 [[package]]
 name = "rimgui-webgl"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "rimgui",
 ]
 
 [[package]]
 name = "rimgui-wgpu"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "pollster",
  "rimgui",
@@ -1447,7 +1447,7 @@ dependencies = [
 
 [[package]]
 name = "rimgui-winit"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "rimgui",
  "winit",

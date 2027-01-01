@@ -17,7 +17,6 @@
 //!   placement with viewport edge flipping, and `begin_main_menu_bar` /
 //!   `begin_main_menu_bar_ex` / `end_main_menu_bar`.
 
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::context::Context;
 use crate::define_flags;

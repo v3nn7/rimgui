@@ -8,7 +8,6 @@
 //! (backed by a sorted `Vec<Id>` for `O(log n)` membership checks and zero heap
 //! allocations per frame after warmup).
 
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::define_flags;
 use crate::types::{Id, Key};

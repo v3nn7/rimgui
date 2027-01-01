@@ -27,7 +27,6 @@
 //! Pure safe Rust (Edition 2024): zero external dependencies, zero `unsafe`,
 //! zero global mutable state, zero `Rc<RefCell<_>>`.
 
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::define_flags;
 use crate::internal::Window;

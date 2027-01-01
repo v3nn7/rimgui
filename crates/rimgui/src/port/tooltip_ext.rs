@@ -14,7 +14,6 @@
 //! positions (`1 << 11` ..= `1 << 17`) and converts losslessly to/from
 //! [`HoveredFlags`] via [`HoveredFlags::bits`] / [`HoveredFlags::from_bits_retain`].
 
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::context::Context;
 use crate::types::{HoveredFlags, Id, Vec2, WindowIdx};

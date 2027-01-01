@@ -27,7 +27,6 @@
 //!   and virtual cursor deltas).
 
 use core::fmt;
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::define_flags;
 use crate::types::{Direction, Key, Vec2};

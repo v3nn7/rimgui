@@ -2244,12 +2244,11 @@ pub fn hit_test_dock_drop_zone(
                     best_zone = DockDropZone::Top;
                 }
             }
-            if db < by && buttons.enabled_mask.contains_zone(DockDropZone::Bottom) {
-                let n = db / by;
-                if n < best_norm {
-                    best_norm = n;
-                    best_zone = DockDropZone::Bottom;
-                }
+            if db < by
+                && buttons.enabled_mask.contains_zone(DockDropZone::Bottom)
+                && db / by < best_norm
+            {
+                best_zone = DockDropZone::Bottom;
             }
         }
 

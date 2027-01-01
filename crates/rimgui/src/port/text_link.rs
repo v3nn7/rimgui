@@ -14,7 +14,6 @@
 //! activated so host applications can forward the URL to their platform shell
 //! opener (or use [`text_link_open_url_with`] with an inline closure).
 
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::context::Context;
 use crate::define_flags;

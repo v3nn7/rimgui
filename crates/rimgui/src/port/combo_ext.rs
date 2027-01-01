@@ -5,7 +5,6 @@
 //! `NO_ARROW_BUTTON` / `NO_PREVIEW` / `WIDTH_FIT_PREVIEW` layout helpers, and
 //! `combo_slice`).
 
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::context::Context;
 use crate::define_flags;

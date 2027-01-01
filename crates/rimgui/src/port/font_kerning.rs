@@ -49,7 +49,6 @@
 //! zero heap allocations.
 
 use core::cmp::Ordering;
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::define_flags;
 use crate::draw::{FontAtlas, FontGlyph};

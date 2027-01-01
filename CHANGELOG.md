@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-01
+
+### Added
+- `AssetEntry::set_thumbnail`, `uv0`, and `uv1`, so Asset Browser thumbnails can use one tile of an atlas. `AssetEntry` no longer implements `Eq`.
+- `Ui`: `combo`, `combo_items`, `popup`, `modal`, `context_menu`, `group`, `disabled`, `indented`, layout helpers, table and menu helpers, item queries, and the remaining common widgets.
+- `input_text`: horizontal scrolling for long text, plus `Ctrl+Left/Right`, `Ctrl+Backspace`, and `Ctrl+Delete` in both single-line and multi-line inputs.
+- `Context::has_pending_input_events`, `Context::add_modifiers_event`, and `io.config_input_trickle_event_queue`.
+- `tests/interaction.rs`: end-to-end interaction tests driven through the public event API.
+
+### Changed
+- Conflicting input events queued between two frames are now spread over several frames. Set `io.config_input_trickle_event_queue = false` to restore the old behavior.
+- The modal backdrop is drawn directly below the modal (`Context::modal_dim_draw_list`) instead of on `background_draw_list`, so it also covers other windows.
+- `io.want_capture_keyboard` is now `true` while any item is active or a modal is open, matching Dear ImGui.
+- CI runs the full test suites of all platform-independent crates.
+
+### Fixed
+- Clicks and key taps that started and ended between two frames were lost.
+- Keys, modifiers, and mouse buttons stayed held after the application lost focus (e.g. `Alt+Tab`).
+- `is_item_deactivated` and `is_item_deactivated_after_edit` never returned `true`, which also broke the "UI Scale" slider in the 3D editor demo.
+- Windows behind an open modal could still be clicked, and the modal's close button did not close it.
+- Clicking a child region raised only the child, not its window, and a child created later was drawn above unrelated windows.
+- A mouse drag started over empty space (such as a camera orbit) was captured by windows it passed over.
+- Right- and middle-button drags on an item whose own button is the left one were cancelled after one frame.
+- Asset Browser thumbnails in the 3D editor demo showed the whole icon atlas instead of one icon.
+- `is_item_hovered` never reported plain text, so `text` could not have a tooltip.
+- Typing into `input_text` allocated on every keystroke, and `Ctrl+letter` could insert the letter on some platforms.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added
@@ -43,6 +70,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Verification tests in `rimgui`: `zero_alloc`, `spdx_headers`, `scroll_repro`, and `visual_snapshot`.
 - Crates.io publishing metadata for all workspace library crates.
 
-[Unreleased]: https://github.com/v3nn7/rimgui/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/v3nn7/rimgui/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/v3nn7/rimgui/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/v3nn7/rimgui/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/v3nn7/rimgui/releases/tag/v0.1.1
 [0.1.0]: https://github.com/v3nn7/rimgui/commits/v0.1.0

@@ -30,7 +30,6 @@
 //! Zero external dependencies, zero `unsafe`, zero global mutable state, and
 //! zero `Rc<RefCell<_>>`.
 
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::define_flags;
 use crate::draw::DrawList;

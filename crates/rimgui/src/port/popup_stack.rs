@@ -9,7 +9,6 @@
 //! state, zero `Rc<RefCell<_>>`, and zero heap allocations per frame after
 //! warmup.
 
-use core::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not};
 
 use crate::context::Context;
 use crate::define_flags;

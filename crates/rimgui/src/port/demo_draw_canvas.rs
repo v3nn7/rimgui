@@ -2867,14 +2867,22 @@ mod tests {
         let pan_before = state.scrolling;
         ctx.add_mouse_button_event(MouseButton::Middle, true);
         ctx.add_mouse_pos_event(p_end.x + 30.0, p_end.y + 15.0);
+        // The press and the move that follows it land on separate frames.
+        for _ in 0..2 {
+            ctx.new_frame();
+            begin_test_window(&mut ctx, "CanvasTest", Vec2::new(720.0, 560.0));
+            show_drawing_canvas_demo(&mut ctx, &mut state);
+            ctx.end();
+            ctx.render();
+        }
+        assert!((state.scrolling.x - (pan_before.x + 30.0)).abs() < 1e-2);
+        assert!((state.scrolling.y - (pan_before.y + 15.0)).abs() < 1e-2);
+        ctx.add_mouse_button_event(MouseButton::Middle, false);
         ctx.new_frame();
         begin_test_window(&mut ctx, "CanvasTest", Vec2::new(720.0, 560.0));
         show_drawing_canvas_demo(&mut ctx, &mut state);
         ctx.end();
         ctx.render();
-        assert!((state.scrolling.x - (pan_before.x + 30.0)).abs() < 1e-2);
-        assert!((state.scrolling.y - (pan_before.y + 15.0)).abs() < 1e-2);
-        ctx.add_mouse_button_event(MouseButton::Middle, false);
 
         // Frame 6: mouse wheel zooms in
         let zoom_before = state.zoom;
